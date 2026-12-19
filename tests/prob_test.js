@@ -31,6 +31,23 @@ ok(I.normalizeName('ab1') === 'ab1', '영문/숫자 3글자 통과');
 ok(I.sanitizeRoom('MAIN!') === 'main', '방 코드 정규화');
 ok(I.sanitizeRoom('') === 'main', '빈 방 코드는 main');
 
+console.log('■ pickTimedChar — 타이밍 선택 글자 검증');
+{
+  const players = [mkPlayer(0, '김철수'), mkPlayer(1, '이영희'), mkPlayer(2, '박민수'), mkPlayer(3, '최지우'), mkPlayer(4, '한지민')];
+  ok(I.pickTimedChar(players, 0, '이') === '이', '1번 글자: 유효한 첫 글자 통과');
+  ok(I.pickTimedChar(players, 0, '철') === null, '1번 글자: 둘째 글자는 거부');
+  ok(I.pickTimedChar(players, 1, '영') === '영', '2번 글자: 유효한 둘째 글자 통과');
+  ok(I.pickTimedChar(players, 1, '지') === '지', '2번 글자: 중복 글자(지)도 통과');
+  ok(I.pickTimedChar(players, 1, '김') === null, '2번 글자: 첫 글자는 거부');
+  ok(I.pickTimedChar(players, 0, '') === null && I.pickTimedChar(players, 0, null) === null, '빈 값·null 거부');
+  ok(I.pickTimedChar(players, 0, '이영') === null, '두 글자 거부');
+  ok(I.pickTimedChar(players, 0, ['이']) === null, '문자열이 아닌 값 거부');
+  ok(I.pickTimedChar(players, 0, ' 이 ') === '이', '앞뒤 공백은 trim 후 통과');
+  ok(I.singleChar('💎') === '💎', '이모지 1글자도 singleChar 통과');
+  const alive = players.filter((p) => p.seat !== 4);
+  ok(I.pickTimedChar(alive, 0, '한') === null, '살아 있는 플레이어에 없는 글자는 거부');
+}
+
 console.log('■ pickReel1 분포 (5명 첫 글자 균등)');
 {
   const players = [mkPlayer(0, '김철수'), mkPlayer(1, '이영희'), mkPlayer(2, '박민수'), mkPlayer(3, '최지우'), mkPlayer(4, '한지민')];

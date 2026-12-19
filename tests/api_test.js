@@ -230,6 +230,86 @@ const ownMissSeq = [0.0, 0.1, 0.0, 0.5, 0.2];                     // c1 기준: 
     ok(r.body.you.tokens === 80 - 2 + 20 && p3.tokens === 80, 'c2 80→98, c3 100→80', { c2: r.body.you.tokens, c3: p3.tokens });
   }
 
+  /* ============================================================ 2-1. 타이밍 선택 — stop1/stop2 char 지정·검증·폴백 */
+  console.log('■ 2-1. 타이밍 선택 — stop1/stop2 의 char 검증·고정·무효 시 랜덤 폴백');
+  {
+    await joinAll('pick1');
+    await startGame('pick1');
+
+    // (a) 지정 글자로 「이영」 선택 → 이영희 뺏기
+    let r = await post('pick1', 'c1', 'spin');
+    ok(r.body.ok && r.body.you.spin.step === 1, 'pick: SPIN → step 1');
+    r = await post('pick1', 'c1', 'stop1', { char: '이' });
+    ok(r.body.ok && r.body.result.reel === 1 && r.body.result.char === '이' && r.body.result.chosen === true && r.body.you.spin.r1 === '이',
+      'stop1 char="이" → 고른 글자 「이」 고정 (chosen=true)', r.body.result);
+    queue(0.0, 0.0); // 3번 슬롯: 뺏기 확률(0.35) 통과 + 대상 이영희 선택
+    r = await post('pick1', 'c1', 'stop2', { char: '영' });
+    ok(r.body.ok && r.body.result.reel === 2 && r.body.result.char === '영' && r.body.result.chosen === true && r.body.you.spin.r2 === '영',
+      'stop2 char="영" → 고른 글자 「영」 고정 (chosen=true)', r.body.result);
+    ok(r.body.you.spin.step === 3 && typeof r.body.you.spin.stop2At === 'number', 'stop2 후 step 3 · 3번 랜덤 대기');
+    await sleep(850);
+    r = await post('pick1', 'c1', 'stop3');
+    ok(r.body.you.spin.outcome === 'steal' && r.body.you.spin.r1 === '이' && r.body.you.spin.r2 === '영' && r.body.you.spin.r3 === '희',
+      '타이밍 선택 「이영」 → 3번 랜덤 「희」 → 「이영희」 완성', r.body.you.spin);
+    ok(r.body.you.spin.targetName === '이영희' && r.body.you.tokens === 100 - 2 + 20, '뺏기 대상 이영희 · 스피너 118 🐯', { t: r.body.you.tokens, target: r.body.you.spin.targetName });
+
+    // (b) 내 이름 「김철」 선택 → 잭팟
+    r = await post('pick1', 'c1', 'spin');
+    r = await post('pick1', 'c1', 'stop1', { char: '김' });
+    ok(r.body.result && r.body.result.char === '김' && r.body.result.chosen === true, 'stop1 char="김" → 「김」 고정');
+    queue(0.01); // 3번 슬롯: 내 이름 앞2글자 일치 → 잭팟 5%
+    r = await post('pick1', 'c1', 'stop2', { char: '철' });
+    ok(r.body.result && r.body.result.char === '철' && r.body.result.chosen === true, 'stop2 char="철" → 「철」 고정');
+    await sleep(850);
+    r = await post('pick1', 'c1', 'stop3');
+    ok(r.body.you.spin.outcome === 'jackpot' && r.body.you.spin.r1 === '김' && r.body.you.spin.r2 === '철' && r.body.you.spin.r3 === '수',
+      '타이밍 선택 「김철」 → 잭팟 「김철수」', r.body.you.spin);
+    ok(r.body.you.tokens === 118 - 2 + 10000, '잭팟 +10,000 (118-2+10000=10116)', r.body.you.tokens);
+
+    // (c) 잘못된 글자는 랜덤 폴백 — 1번에 둘째 글자(철), 2번에 첫 글자(김)
+    r = await post('pick1', 'c1', 'spin');
+    queue(0.0); // 폴백 pickReel1 → 첫 글자 [김,이,박,최,한] 중 0 → 김
+    r = await post('pick1', 'c1', 'stop1', { char: '철' });
+    ok(r.body.ok && r.body.result.chosen === false && r.body.result.char === '김',
+      'stop1 잘못된 글자(둘째 글자 「철」) → 랜덤 폴백 「김」 (chosen=false)', r.body.result);
+    queue(0.9, 0.0); // 폴백 pickReel2: 짝 완성 확률(0.9) 미통과 + 둘째 글자 균등 0 → 철
+    r = await post('pick1', 'c1', 'stop2', { char: '김' });
+    ok(r.body.ok && r.body.result.chosen === false && r.body.result.char === '철',
+      'stop2 잘못된 글자(첫 글자 「김」) → 랜덤 폴백 「철」 (chosen=false)', r.body.result);
+    queue(0.5, 0.2); // 잭팟 아님 → 미스 심볼 💎
+    await sleep(850);
+    r = await post('pick1', 'c1', 'stop3');
+    ok(r.body.you.spin.outcome === 'miss' && r.body.you.spin.r1 === '김' && r.body.you.spin.r2 === '철' && r.body.you.spin.r3 === '💎',
+      '폴백 결과 「김철」 + 미스 💎', r.body.you.spin);
+
+    // (d) 두 글자·문자열 아님 등 무효 입력 → 랜덤 폴백
+    r = await post('pick1', 'c1', 'spin');
+    queue(0.2); // pickReel1 → index 1 → 이
+    r = await post('pick1', 'c1', 'stop1', { char: '이영' });
+    ok(r.body.result && r.body.result.chosen === false && r.body.result.char === '이', 'stop1 두 글자 「이영」 → 무효 · 랜덤 폴백 「이」', r.body.result);
+    queue(0.9, 0.4); // pickReel2 → index 2 → 민
+    r = await post('pick1', 'c1', 'stop2', { char: ['영'] });
+    ok(r.body.result && r.body.result.chosen === false && r.body.result.char === '민', 'stop2 문자열 아닌 char → 무효 · 랜덤 폴백 「민」', r.body.result);
+    queue(0.9, 0.0); // 무일치 「이민」 → 미스 심볼 🐯
+    await sleep(850);
+    r = await post('pick1', 'c1', 'stop3');
+    ok(r.body.you.spin.outcome === 'miss' && r.body.you.spin.r3 === '🐯', '무효 입력 폴백 스핀 → 미스 🐯', r.body.you.spin);
+
+    // (e) 게임 오버된 플레이어의 글자는 선택 불가 (살아 있는 플레이어 글자만 유효)
+    patchRoom('pick1', (room) => { const p = room.players.find((x) => x.seat === 4); p.status = 'gameover'; p.tokens = 0; });
+    r = await post('pick1', 'c1', 'spin');
+    queue(0.0); // 폴백 pickReel1 (활성 [김,이,박,최]) → 김
+    r = await post('pick1', 'c1', 'stop1', { char: '한' });
+    ok(r.body.result && r.body.result.chosen === false && r.body.result.char === '김',
+      '게임 오버 한지민의 첫 글자 「한」 → 거부 · 랜덤 폴백 「김」', r.body.result);
+    r = await post('pick1', 'c1', 'stop2', { char: '철' });
+    ok(r.body.result && r.body.result.chosen === true && r.body.result.char === '철', '활성 글자 「철」은 여전히 선택 가능 (chosen=true)');
+    queue(0.5, 0.2);
+    await sleep(850);
+    r = await post('pick1', 'c1', 'stop3');
+    ok(r.body.you.spin.done === true && r.body.you.spin.r1 === '김' && r.body.you.spin.r2 === '철', '게임 오버 제외 후 스핀 정상 종료', r.body.you.spin);
+  }
+
   /* ============================================================ 3. 게임 오버·min(20)·우승·리셋 */
   console.log('■ 3. 게임 오버(0토큰)·뺏기 min(20,토큰)·우승·새 게임 리셋');
   {

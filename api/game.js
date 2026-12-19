@@ -5,7 +5,8 @@
  * 저장소: Upstash Redis(REST) — UPSTASH_REDIS_REST_URL/TOKEN 또는 Vercel KV의 KV_REST_API_URL/TOKEN.
  *         환경변수가 없으면 프로세스 내 메모리(Map)로 동작합니다(로컬 개발·테스트용, storageMode: 'memory').
  * 동시성: 방 문서 전체를 하나의 JSON으로 저장하고 Lua CAS(값이 그대로일 때만 교체)로 낙관적 잠금 후 재시도.
- * 모든 확률·판정은 이 서버에서만 결정합니다(클라이언트는 STOP 시점만 전달).
+ * 클라이언트는 STOP 시점과(1·2번 릴) 그 순간 중앙에 보이던 글자를 보내고, 이 서버가 그 글자의 유효성을
+ * 검증해 고정합니다. 누락·무효면 서버 랜덤 폴백. 3번 릴과 모든 잭팟/뺏기 판정은 100% 서버가 결정합니다.
  */
 
 const crypto = require('crypto');
@@ -224,6 +225,29 @@ function normalizeName(v) {
 function charsOf(p) { return Array.from(p.name); }
 function pick(arr) { return arr[Math.floor(Math.random() * arr.length)]; }
 function rand4() { return crypto.randomBytes(4).toString('hex'); }
+
+/**
+ * 클라이언트가 STOP을 누른 순간 중앙에 있던 글자(1글자)를 정규화합니다.
+ * 문자열이 아니거나 정확히 한 글자가 아니면 빈 문자열(무효)을 돌려줍니다.
+ */
+function singleChar(v) {
+  if (typeof v !== 'string') return '';
+  const chars = Array.from(v.normalize('NFC').trim());
+  return chars.length === 1 ? chars[0] : '';
+}
+
+/**
+ * 타이밍 선택 검증: charIndex(0=1번 글자, 1=2번 글자) 위치에 해당하는
+ * 살아 있는 플레이어의 글자 중 하나면 그 글자를, 아니면 null(→ 서버 랜덤 폴백)을 돌려줍니다.
+ */
+function pickTimedChar(players, charIndex, rawChar) {
+  const c = singleChar(rawChar);
+  if (!c) return null;
+  for (const p of players) {
+    if (charsOf(p)[charIndex] === c) return c;
+  }
+  return null;
+}
 
 function activePlayers(room) {
   return room.players.filter((p) => p.status === 'playing');
@@ -551,20 +575,24 @@ function actStop(room, body, now, ctx, action) {
   if (reel === 1) {
     if (spin.step !== 1) throw new ApiError(409, 'wrong_step', '지금은 1번 슬롯을 멈출 수 없습니다.');
     if (!act.length) throw new ApiError(409, 'not_playing', '참여 중인 플레이어가 없습니다.');
-    spin.r1 = pickReel1(act);
+    // 타이밍 선택: 클라이언트가 중앙에 보이던 글자를 보내면 그 글자로 고정합니다.
+    // 누락·무효(타임아웃 자동 진행 등)면 기존처럼 첫 글자 중 랜덤 폴백.
+    const timed1 = pickTimedChar(act, 0, body.char);
+    spin.r1 = timed1 !== null ? timed1 : pickReel1(act);
     spin.step = 2;
     addLog(room, 'stop', `🛑 ${me.name} 1번 STOP → 「${spin.r1}」`, { seat: me.seat });
-    ctx.result = { reel: 1, char: spin.r1, step: spin.step };
+    ctx.result = { reel: 1, char: spin.r1, chosen: timed1 !== null, step: spin.step };
     return true;
   }
   if (reel === 2) {
     if (spin.step !== 2) throw new ApiError(409, 'wrong_step', '지금은 2번 슬롯을 멈출 수 없습니다.');
     if (!act.length) throw new ApiError(409, 'not_playing', '참여 중인 플레이어가 없습니다.');
-    spin.r2 = pickReel2(act, spin.r1);
+    const timed2 = pickTimedChar(act, 1, body.char);
+    spin.r2 = timed2 !== null ? timed2 : pickReel2(act, spin.r1);
     spin.step = 3;
     spin.stop2At = now;
     addLog(room, 'stop', `🛑 ${me.name} 2번 STOP → 「${spin.r2}」`, { seat: me.seat });
-    ctx.result = { reel: 2, char: spin.r2, step: spin.step, stop2At: now };
+    ctx.result = { reel: 2, char: spin.r2, chosen: timed2 !== null, step: spin.step, stop2At: now };
     return true;
   }
   if (reel === 3) {
@@ -727,6 +755,6 @@ module.exports = handler;
 module.exports.__internals = {
   MAX_PLAYERS, START_TOKENS, SPIN_COST, STEAL_AMOUNT, JACKPOT_AMOUNT,
   MISS_SYMBOLS, BOT_POOL, P_PAIR_COMPLETE, P_OWN_JACKPOT, P_OWN_OTHER, P_OTHER_STEAL,
-  pickReel1, pickReel2, pickReel3, normalizeName, sanitizeRoom, freshRoom,
+  pickReel1, pickReel2, pickReel3, pickTimedChar, singleChar, normalizeName, sanitizeRoom, freshRoom,
   beginGame, settle, resolveSpin, autoAdvance, dispatch, publicRoom, youOf,
 };

@@ -82,15 +82,74 @@ def wait_text(page, sel, sub, timeout=7000):
     )
 
 
-def spin_steal(page, seq):
-    """SPIN → STOP1 → STOP2 → (약 1초) 자동 STOP3 결과까지."""
-    t_queue(seq)
-    page.click("#btnSpin")
-    page.wait_for_function("() => !document.getElementById('btnStop1').disabled")
-    page.click("#btnStop1")
-    page.wait_for_function("() => !document.getElementById('btnStop2').disabled")
-    page.click("#btnStop2")
+def wait_action_mode(page, mode, enabled=True, timeout=8000):
+    """단일 중앙 액션 버튼(#btnAction)이 mode 로 바뀌고 활성/비활성 상태가 될 때까지 기다립니다."""
+    page.wait_for_function(
+        "([mode, enabled]) => { const b = document.getElementById('btnAction'); return !!b && b.dataset.mode === mode && b.disabled === !enabled; }",
+        arg=[mode, enabled],
+        timeout=timeout,
+    )
+
+
+def click_action_when_center(page, reel_k, target, timeout=6000):
+    """릴의 중앙 글자가 target 이 되는 순간 같은 프레임(rAF)에서 중앙 액션 버튼을 클릭합니다.
+    STOP 시점의 중앙 글자를 서버로 보내는 실제 타이밍 선택 경로를 그대로 탑니다."""
+    return page.evaluate(
+        """([reelK, target, timeout]) => new Promise((resolve) => {
+            const reel = document.getElementById('reel' + reelK);
+            const t0 = performance.now();
+            const tick = () => {
+              const btn = document.getElementById('btnAction');
+              if (reel && reel.dataset.center === target && btn && !btn.disabled && btn.dataset.mode === ('stop' + reelK)) {
+                btn.click();
+                return resolve(true);
+              }
+              if (performance.now() - t0 > timeout) return resolve(false);
+              requestAnimationFrame(tick);
+            };
+            tick();
+        })""",
+        [reel_k, target, timeout],
+    )
+
+
+def measure_reel_interval(page, reel_k, timeout_ms=5000):
+    """reel_k 의 dataset.center 가 바뀌는 실제 간격(ms) 평균을 잽니다 (3번 바뀔 때까지 = 구간 2개)."""
+    return page.evaluate(
+        """([reelK, timeoutMs]) => new Promise((resolve) => {
+            const reel = document.getElementById('reel' + reelK);
+            const times = [];
+            let last = reel.dataset.center;
+            const t0 = performance.now();
+            const iv = setInterval(() => {
+              const cur = reel.dataset.center;
+              if (cur !== last) { times.push(performance.now()); last = cur; }
+              if (times.length >= 3 || performance.now() - t0 > timeoutMs) {
+                clearInterval(iv);
+                if (times.length < 3) return resolve(null);
+                resolve((times[2] - times[0]) / 2);
+              }
+            }, 8);
+        })""",
+        [reel_k, timeout_ms],
+    )
+
+
+def boxes_close(a, b, tol=2.0):
+    return bool(a and b) and all(abs(a[k] - b[k]) <= tol for k in ("x", "y", "width", "height"))
+
+
+def spin_pick(page, ch1, ch2, seq3, timeout=8000):
+    """단일 중앙 버튼으로 SPIN → 1번/2번 STOP 타이밍 선택 → 3번 자동 랜덤 정지 직전까지."""
+    t_queue(seq3)
+    page.click("#btnAction")
+    wait_action_mode(page, "stop1", True, timeout)
+    ok1 = click_action_when_center(page, 1, ch1, timeout)
+    wait_action_mode(page, "stop2", True, timeout)
+    ok2 = click_action_when_center(page, 2, ch2, timeout)
+    wait_action_mode(page, "wait3", False, timeout)
     page.wait_for_function("() => document.getElementById('reel3').classList.contains('spinning')")
+    return ok1, ok2
 
 
 def start_server():
@@ -173,8 +232,11 @@ def main():
             p1.wait_for_selector("#tutorialModal:not(.hidden)", timeout=6000)
             tut = p1.inner_text("#tutorialModal")
             check("TIGER SLOT 게임 방법" in tut, "게임 시작 시 튜토리얼 모달 자동 표시")
-            for kw in ["100 타이거토큰", "SPIN", "2 타이거토큰", "STOP", "3번째 슬롯", "랜덤", "+10,000 타이거코인(토큰)", "20 타이거토큰", "0개", "게임 오버"]:
-                check(kw in tut, f"튜토리얼 문구 포함: {kw}")
+            for kw in ["시작", "5명 READY", "100 🐯", "비용", "SPIN", "-2 🐯", "조작", "느림", "빠름", "STOP 선택", "🔒 랜덤", "내 이름 완성", "+10,000 🐯", "남의 이름 완성", "20 🐯", "종료", "0 🐯", "GAME OVER", "최후 1인 승리"]:
+                check(kw in tut, f"튜토리얼 핵심 문구 포함: {kw}")
+            check(p1.locator("#tutorialModal .tut-list li").count() == 6, "튜토리얼이 핵심 6줄로 간결하게 정리됨")
+            tut_rows = [p1.locator("#tutorialModal .tut-list li").nth(i).inner_text().strip() for i in range(6)]
+            check(all(len(r) <= 42 for r in tut_rows), "튜토리얼 각 줄이 한눈에 읽히는 짧은 길이(≤42자)", tut_rows)
             p1.screenshot(path=str(SHOTS / "02_tutorial.png"))
             p1.click("#tutClose")
             p1.wait_for_function("() => document.getElementById('tutorialModal').classList.contains('hidden')")
@@ -183,50 +245,85 @@ def main():
             check(p1.inner_text("#myTokens").strip() == "100", "게임 시작: 내 토큰 100")
             cards = p1.text_content("#cards")
             check(cards.count("100") >= 5 and "PLAYING" in cards, "5명 카드 100 타이거토큰·PLAYING")
-            check(p1.is_enabled("#btnSpin"), "SPIN 버튼 활성화")
-            check(not p1.is_enabled("#btnStop1") and not p1.is_enabled("#btnStop2"), "STOP 1·2 는 스핀 전 비활성")
+            check(p1.locator("#btnStop1").count() == 0 and p1.locator("#btnStop2").count() == 0, "기존 STOP 1·2 버튼 제거 — 버튼은 단일 중앙 액션 버튼 하나")
+            check(p1.locator("#btnAction").count() == 1, "단일 중앙 액션 버튼(#btnAction) 존재")
+            check(p1.get_attribute("#btnAction", "data-mode") == "spin" and p1.is_enabled("#btnAction"), "게임 시작: 단일 버튼 SPIN 모드로 활성")
+            check("SPIN" in p1.inner_text("#btnAction") and "-2 🐯" in p1.inner_text("#btnAction"), "대기 버튼 라벨: SPIN (-2 🐯)")
+            check("STOP 1 · 느림" in p1.inner_text("#tag1") and "STOP 2 · 빠름" in p1.inner_text("#tag2"), "릴 아래 태그에 1번 느림 · 2번 빠름 표시")
             check("🔒 RANDOM" in p1.inner_text(".reel-tag.lock"), "3번 슬롯 🔒 RANDOM 표시")
             check(p1.is_visible("#storageNotice"), "메모리 모드 안내 표시 (Redis 미연결)")
+            box_idle = p1.locator("#btnAction").bounding_box()
             p1.screenshot(path=str(SHOTS / "03_game_start.png"))
 
-            # --- 뺏기: 김철수(나)가 이영희 이름 「이영희」 완성 → 이영희에게서 +20
-            t_queue([0.25, 0.1, 0.0, 0.1, 0.0])
-            p1.click("#btnSpin")
+            # --- 뺏기: 김철수(나)가 「이영희」를 타이밍으로 고르고 이영희에게서 +20
+            #     1·2번은 STOP 타이밍 선택이라 3번 슬롯(뺏기 확률+대상 선택)용 random 만 큐에 넣습니다.
+            t_queue([0.0, 0.0])
+            p1.click("#btnAction")
+            wait_action_mode(p1, "stop1", True)
             wait_text(p1, "#myTokens", "98")
-            check(True, "SPIN → -2 토큰 (100→98)")
-            p1.wait_for_function("() => !document.getElementById('btnStop1').disabled")
-            check(not p1.is_enabled("#btnStop2"), "STOP 1 전에는 STOP 2 비활성")
-            check(p1.is_visible("#reel1.spinning"), "1번 슬롯 회전 중")
-            p1.click("#btnStop1")
-            p1.wait_for_function("() => !document.getElementById('btnStop2').disabled")
-            check(p1.inner_text("#sym1").strip() == "이", "STOP 1 → 1번 슬롯 '이' 확정")
-            check(p1.is_visible("#reel2.spinning"), "2번 슬롯 회전 중")
-            p1.click("#btnStop2")
-            p1.wait_for_function("() => document.getElementById('reel3').classList.contains('spinning')")
-            check(p1.inner_text("#sym2").strip() == "영", "STOP 2 → 2번 슬롯 '영' 확정")
-            check("이영" in p1.inner_text("#resultBanner"), "2번 STOP 직후 '이영' 앞2글자 일치 안내")
-            check(not p1.is_visible("#btnStop3") if p1.locator("#btnStop3").count() else True, "3번 슬롯은 STOP 버튼 없음(랜덤)")
+            check(True, "SPIN 클릭 → -2 토큰 (100→98)")
+            check(p1.get_attribute("#btnAction", "data-mode") == "stop1", "같은 버튼이 같은 자리에서 STOP 1 모드로 전환 (data-mode=stop1)")
+            check("STOP 1" in p1.inner_text("#btnAction") and "고정" in p1.inner_text("#btnAction"), "STOP 1 라벨·'지금 중앙 글자로 고정!' 안내")
+            check(p1.is_visible("#reel1.spinning") and p1.is_visible("#reel1.stepping"), "1번 슬롯 회전 중 (JS 스텝퍼)")
+            check(not p1.is_visible("#reel2.spinning") and not p1.is_visible("#reel3.spinning"), "2·3번 슬롯은 아직 회전 전")
+            check(p1.evaluate("document.getElementById('reel1').dataset.stepMs") == "500", "1번 릴 속도 = 500ms/글자 (느림)")
+            check(p1.evaluate("document.getElementById('reel2').dataset.stepMs") == "240", "2번 릴 속도 = 240ms/글자 (빠름)")
+            check(p1.evaluate("document.getElementById('reel3').dataset.stepMs") == "80", "3번 릴 속도 = 80ms/글자 (랜덤 고속)")
+            box_stop1 = p1.locator("#btnAction").bounding_box()
+            check(boxes_close(box_idle, box_stop1), "STOP 1 모드에서도 버튼 위치·크기 동일 (같은 자리)", {"idle": box_idle, "stop1": box_stop1})
+
+            # 실제 글자 전환 간격 측정 — 1번 릴 ≈ 500ms
+            iv1 = measure_reel_interval(p1, 1, timeout_ms=5000)
+            check(iv1 is not None and 340 <= iv1 <= 700, "1번 릴 실제 글자 전환 간격 ≈ 500ms (측정 " + (f"{iv1:.0f}" if iv1 else "timeout") + "ms)", iv1)
+            picked1 = click_action_when_center(p1, 1, "이")
+            check(picked1, "1번 릴 중앙에 '이'가 온 순간 같은 버튼 클릭 → char='이' 전송")
+            wait_action_mode(p1, "stop2", True)
+            check(p1.inner_text("#sym1").strip() == "이", "STOP 1 → 보낸 글자 '이'가 1번 슬롯에 그대로 고정", p1.inner_text("#sym1"))
+            check(not p1.is_visible("#reel1.spinning") and p1.is_visible("#reel1.stopped"), "1번 슬롯 정지")
+            check(p1.get_attribute("#btnAction", "data-mode") == "stop2" and "STOP 2" in p1.inner_text("#btnAction"), "같은 버튼이 STOP 2 모드로 전환")
+            check(p1.is_visible("#reel2.spinning") and p1.is_visible("#reel2.stepping"), "2번 슬롯 회전 중 (빠른 스텝퍼)")
+            box_stop2 = p1.locator("#btnAction").bounding_box()
+            check(boxes_close(box_idle, box_stop2), "STOP 2 모드에서도 버튼 위치·크기 동일 (같은 자리)", {"idle": box_idle, "stop2": box_stop2})
+
+            # 실제 글자 전환 간격 측정 — 2번 릴 ≈ 240ms (1번보다 빠름)
+            iv2 = measure_reel_interval(p1, 2, timeout_ms=3500)
+            check(iv2 is not None and 150 <= iv2 <= 400, "2번 릴 실제 글자 전환 간격 ≈ 240ms (측정 " + (f"{iv2:.0f}" if iv2 else "timeout") + "ms)", iv2)
+            check(iv1 is not None and iv2 is not None and iv2 < iv1 * 0.7, "2번 릴이 1번 릴보다 확실히 빠름 (240ms < 500ms)", {"reel1": iv1, "reel2": iv2})
+            picked2 = click_action_when_center(p1, 2, "영")
+            check(picked2, "2번 릴 중앙에 '영'이 온 순간 같은 버튼 클릭 → char='영' 전송")
+            wait_action_mode(p1, "wait3", False)
+            check("🔒 3번 랜덤 정지 중" in p1.inner_text("#btnAction") and p1.is_disabled("#btnAction"), "3번 슬롯 차례: 버튼이 '🔒 3번 랜덤 정지 중…' 잠금 상태")
+            box_wait3 = p1.locator("#btnAction").bounding_box()
+            check(boxes_close(box_idle, box_wait3), "3번 랜덤 대기 중에도 버튼 위치·크기 동일 (같은 자리)", {"idle": box_idle, "wait3": box_wait3})
+            check(p1.inner_text("#sym2").strip() == "영", "STOP 2 → 보낸 글자 '영'이 2번 슬롯에 그대로 고정", p1.inner_text("#sym2"))
+            check(p1.is_visible("#reel3.spinning") and p1.is_visible("#reel3.fast"), "3번 슬롯 고속 랜덤 회전 중")
+            check("이영" in p1.inner_text("#resultBanner") and "강탈 찬스" in p1.inner_text("#resultBanner"), "타이밍 선택 「이영」 → 2매치 텐션 배너")
+            check(p1.locator("#btnStop3").count() == 0, "3번 슬롯은 STOP 버튼 없음(랜덤)")
             p1.wait_for_function("() => document.getElementById('resultBanner').textContent.includes('뺏기')", timeout=8000)
             check(p1.inner_text("#sym3").strip() == "희", "3번 슬롯 자동 정지 → '희' (약 1초 후)")
             check(p1.inner_text("#myTokens").strip() == "118", "뺏기: 내 토큰 98-2+20 = 118")
             check("이영희에게서 +20" in p1.inner_text("#resultBanner"), "결과 배너: 이영희에게서 +20 뺏기")
+            wait_action_mode(p1, "spin", True)
+            check("SPIN" in p1.inner_text("#btnAction") and "-2 🐯" in p1.inner_text("#btnAction"), "결과 후 같은 버튼이 SPIN 모드로 복귀 (SPIN → STOP 1 → STOP 2 → SPIN)")
             b_card = p1.text_content('.pcard[data-seat="1"]')
             check("80" in b_card and "-20" in b_card, "이영희 카드 80 🐯 · -20 델타", b_card)
             feed = p1.inner_text("#feed")
             check("뺏기" in feed and "이영희" in feed, "활동 피드에 뺏기 기록")
             p1.screenshot(path=str(SHOTS / "04_steal.png"))
 
-            # --- 잭팟: 김철수 「김철수」 완성 → +10,000
-            t_queue([0.0, 0.1, 0.0, 0.01])
-            p1.click("#btnSpin")
+            # --- 잭팟: 김철수 「김철수」를 타이밍으로 고르기 → +10,000
+            t_queue([0.01])  # 3번 슬롯: 내 이름 앞2글자 일치 → 잭팟 5%
+            p1.click("#btnAction")
+            wait_action_mode(p1, "stop1", True)
             wait_text(p1, "#myTokens", "116")
-            p1.wait_for_function("() => !document.getElementById('btnStop1').disabled")
-            p1.click("#btnStop1")
-            p1.wait_for_function("() => !document.getElementById('btnStop2').disabled")
-            check(p1.inner_text("#sym1").strip() == "김", "STOP 1 → '김'")
-            p1.click("#btnStop2")
-            p1.wait_for_function("() => document.getElementById('reel3').classList.contains('spinning')")
-            check(p1.inner_text("#sym2").strip() == "철", "STOP 2 → '철'")
+            picked1 = click_action_when_center(p1, 1, "김")
+            check(picked1, "1번 릴 중앙에 '김'이 온 순간 같은 버튼 클릭")
+            wait_action_mode(p1, "stop2", True)
+            check(p1.inner_text("#sym1").strip() == "김", "STOP 1 → '김' 고정")
+            picked2 = click_action_when_center(p1, 2, "철")
+            check(picked2, "2번 릴 중앙에 '철'이 온 순간 같은 버튼 클릭")
+            wait_action_mode(p1, "wait3", False)
+            check(p1.inner_text("#sym2").strip() == "철", "STOP 2 → '철' 고정")
             check("내 이름 앞 2글자 일치" in p1.inner_text("#resultBanner"), "내 이름 앞2글자 일치 안내")
             p1.wait_for_function("() => document.getElementById('resultBanner').textContent.includes('잭팟')", timeout=8000)
             check(p1.inner_text("#sym3").strip() == "수", "3번 슬롯 '수' → 「김철수」 완성")
@@ -234,6 +331,8 @@ def main():
             check("+10,000" in p1.inner_text(".pcard.me"), "내 카드에 +10,000 델타 배지")
             feed = p1.inner_text("#feed")
             check("잭팟" in feed and "10,000" in feed, "활동 피드에 잭팟 기록")
+            wait_action_mode(p1, "spin", True)
+            check(p1.locator("#btnAction").bounding_box() == box_idle or boxes_close(p1.locator("#btnAction").bounding_box(), box_idle), "결과 후에도 버튼이 원래 자리·크기 그대로")
             p1.evaluate("window.scrollTo(0, 0)")
             p1.wait_for_timeout(500)
             p1.screenshot(path=str(SHOTS / "05_jackpot.png"))
@@ -270,7 +369,8 @@ def main():
             })
             p1.wait_for_function("() => document.getElementById('myTokens').textContent.trim() === '2'", timeout=5000)
             check(True, "상태 패치 반영: 내 토큰 2 (다음 폴링)")
-            spin_steal(p1, [0.0, 0.1, 0.0, 0.5, 0.2])  # 김·철 → 3번 슬롯 💎 미스
+            ok1, ok2 = spin_pick(p1, "김", "철", [0.5, 0.2])  # 「김철」 타이밍 선택 → 3번 슬롯 💎 미스
+            check(ok1 and ok2, "게임 오버 스핀: 타이밍으로 「김」「철」 선택")
             p1.wait_for_selector("#endedModal:not(.hidden)", timeout=8000)
             wait_text(p1, "#endedWinner", "한지민")
             check("한지민" in p1.text_content("#endedWinner") and "50" in p1.text_content("#endedWinner"), "토큰 0 → GAME OVER · 마지막 생존 한지민 우승", p1.text_content("#endedWinner"))
@@ -320,8 +420,9 @@ def main():
             p3.wait_for_function("() => document.querySelectorAll('#cards .pcard').length === 5")
             check(p3.inner_text("#myTokens").strip() == "100" and "PLAYING" in p3.text_content("#cards"), "봇 포함 5명 PLAYING · 100토큰")
 
-            # 봇 이영희(seat2)에게서 뺏기
-            spin_steal(p3, [0.41, 0.1, 0.0, 0.1, 0.0])
+            # 봇 이영희(seat2)에게서 뺏기 — 타이밍으로 「이」「영」 선택
+            ok1, ok2 = spin_pick(p3, "이", "영", [0.0, 0.0])
+            check(ok1 and ok2, "봇 뺏기 스핀: 타이밍으로 「이」「영」 선택")
             p3.wait_for_function("() => document.getElementById('resultBanner').textContent.includes('뺏기')", timeout=8000)
             check(p3.inner_text("#myTokens").strip() == "118", "봇 이영희에게서 뺏기 → 내 토큰 118")
             e_card = p3.text_content('.pcard[data-seat="2"]')
@@ -331,7 +432,8 @@ def main():
             # 내가 게임 오버 → 봇만 남음 → 게임 종료(봇 1위)
             t_patch(solo, {"0": {"tokens": 2}})
             p3.wait_for_function("() => document.getElementById('myTokens').textContent.trim() === '2'", timeout=5000)
-            spin_steal(p3, [0.0, 0.1, 0.0, 0.5, 0.2])
+            ok1, ok2 = spin_pick(p3, "유", "재", [0.5, 0.2])  # 내 이름 앞2글자 「유재」 → 3번 슬롯 💎 미스 → 0토큰 GAME OVER
+            check(ok1 and ok2, "솔로 게임 오버 스핀: 타이밍으로 「유」「재」 선택")
             p3.wait_for_selector("#endedModal:not(.hidden)", timeout=8000)
             check("GAME OVER" in p3.inner_text("#reelOverlay"), "내 토큰 0 → GAME OVER")
             check("봇 1위" in p3.inner_text("#endedTitle"), "남은 생존자가 봇뿐 → 게임 종료(봇 1위)", p3.inner_text("#endedTitle"))
@@ -370,13 +472,14 @@ def main():
             check(bool(mbox and cbox and fbox) and cbox["x"] < mbox["x"] and fbox["x"] > mbox["x"] + mbox["width"],
                   "데스크톱: 리더보드(좌) · 머신(중앙) · 라이브 피드(우) 3단 배치", {"cards": cbox, "machine": mbox, "feed": fbox})
 
-            # 데스크톱 미리보기: 잭팟 한 번 연출한 뒤 저장
-            t_queue([0.0, 0.1, 0.0, 0.01])
-            pd.click("#btnSpin")
-            pd.wait_for_function("() => !document.getElementById('btnStop1').disabled")
-            pd.click("#btnStop1")
-            pd.wait_for_function("() => !document.getElementById('btnStop2').disabled")
-            pd.click("#btnStop2")
+            # 데스크톱 미리보기: 잭팟 한 번 연출한 뒤 저장 (같은 단일 버튼으로 타이밍 선택)
+            t_queue([0.01])
+            pd.click("#btnAction")
+            wait_action_mode(pd, "stop1", True)
+            check(click_action_when_center(pd, 1, "김"), "데스크톱: 1번 릴 '김' 타이밍 클릭")
+            wait_action_mode(pd, "stop2", True)
+            check(click_action_when_center(pd, 2, "철"), "데스크톱: 2번 릴 '철' 타이밍 클릭")
+            wait_action_mode(pd, "wait3", False)
             pd.wait_for_function("() => document.getElementById('resultBanner').textContent.includes('잭팟')", timeout=8000)
             # 스핀 후 재렌더로 메모리 모드 안내가 다시 보이므로 미리보기용으로 한 번 더 숨깁니다(표시 여부는 위에서 확인 완료).
             pd.evaluate("document.getElementById('storageNotice').classList.add('hidden')")
