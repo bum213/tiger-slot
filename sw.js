@@ -3,7 +3,7 @@
  * - 아이콘·매니페스트: 캐시 우선 + 백그라운드 갱신
  * - /api/*: 절대 가로채거나 캐시하지 않음 (항상 실시간 서버 응답)
  */
-const VERSION = 'v2';
+const VERSION = 'v3';
 const CACHE = 'tiger-slot-' + VERSION;
 const CORE = [
   '/',
