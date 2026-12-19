@@ -924,6 +924,165 @@
     @keyframes cardPop { from { transform: scale(.94) translateY(12px); opacity: 0; } to { transform: scale(1) translateY(0); opacity: 1; } }
     @keyframes toastIn { from { opacity: 0; transform: translate(-50%, 10px); } to { opacity: 1; transform: translate(-50%, 0); } }
 
+    /* ============================================================ JACKPOT CELEBRATION (casino-grade) */
+    /* 골드 풀스크린 플래시 */
+    .gold-flash {
+      position: fixed; inset: 0; z-index: 55; pointer-events: none; opacity: 0;
+      background:
+        radial-gradient(circle at 50% 44%, #FFFAD1 0%, #FFD84A 18%, rgba(255, 184, 0, .62) 38%, rgba(255, 46, 84, .28) 62%, transparent 84%),
+        linear-gradient(180deg, rgba(255, 214, 80, .35), rgba(255, 46, 84, .12));
+      mix-blend-mode: screen;
+    }
+    .gold-flash.flash { animation: goldFlash .74s ease-out both; }
+
+    /* 코인·컨페티 캔버스 (스테이지 위, 오버레이 아래) */
+    .fx-canvas { position: fixed; inset: 0; z-index: 65; width: 100vw; height: 100vh; pointer-events: none; display: block; }
+
+    /* 잭팟 캐비닛 상태: 마퀴·프레임·3릴 골드/크림슨 펄스 체이스 */
+    .machine.is-jackpot { animation: jackpotShake .58s cubic-bezier(.36, .07, .19, .97) both; }
+    .cabinet.is-jackpot, .cabinet.is-rival-jackpot {
+      border-color: rgba(255, 216, 92, .96);
+      animation: jackpotCabinetGlow .46s ease-in-out infinite alternate;
+    }
+    .cabinet.is-jackpot::before, .cabinet.is-rival-jackpot::before {
+      background: linear-gradient(115deg, #FFF1A6 0%, #FF2E54 24%, #FFB800 46%, #FFF3B0 62%, #FF2E54 82%, #FFD36B 100%);
+      background-size: 260% 100%;
+      animation: jackpotTrimChase .58s linear infinite;
+    }
+    .cabinet.is-jackpot .marquee, .cabinet.is-rival-jackpot .marquee {
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, .28) 0%, rgba(255, 255, 255, 0) 28%),
+        linear-gradient(180deg, #8F1B28 0%, #4D101B 42%, #2A0B17 100%);
+      border-color: rgba(255, 224, 112, .95);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), inset 0 -3px 8px rgba(0, 0, 0, .55), 0 0 34px rgba(255, 184, 0, .72), 0 0 66px rgba(255, 46, 84, .36);
+      animation: jackpotMarquee .34s ease-in-out infinite alternate;
+    }
+    .cabinet.is-jackpot .marquee::before, .cabinet.is-rival-jackpot .marquee::before {
+      background: radial-gradient(ellipse at 50% 50%, rgba(255, 214, 80, .58), transparent 66%);
+    }
+    .cabinet.is-jackpot .mq-title, .cabinet.is-rival-jackpot .mq-title {
+      color: #FFF4B8; text-shadow: 0 0 18px rgba(255, 214, 80, .95), 0 0 34px rgba(255, 46, 84, .72), 0 2px 0 rgba(0, 0, 0, .72);
+    }
+    .cabinet.is-jackpot .mq-jack, .cabinet.is-rival-jackpot .mq-jack {
+      color: #2A0C00; background: linear-gradient(90deg, #FFE680 0%, #FFB800 50%, #FFE680 100%);
+      border-color: #FFF4B8; text-shadow: none; box-shadow: 0 0 18px rgba(255, 184, 0, .75);
+    }
+    .cabinet.is-jackpot .mq-lights i, .cabinet.is-rival-jackpot .mq-lights i {
+      background: #FFF0A6; box-shadow: 0 0 14px #FFD84A, 0 0 26px #FF2E54;
+      animation: jackpotBulb .2s steps(2) infinite;
+    }
+    .cabinet.is-jackpot .mq-lights i:nth-child(2), .cabinet.is-rival-jackpot .mq-lights i:nth-child(2) { animation-delay: .07s; background: #FF7C93; box-shadow: 0 0 14px #FF2E54, 0 0 24px #FFD84A; }
+    .cabinet.is-jackpot .mq-lights i:nth-child(3), .cabinet.is-rival-jackpot .mq-lights i:nth-child(3) { animation-delay: .14s; }
+    .cabinet.is-jackpot .reels-bezel, .cabinet.is-rival-jackpot .reels-bezel {
+      border-color: rgba(255, 216, 92, .9);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, .32), inset 0 -1px 0 rgba(0, 0, 0, .7), 0 0 28px rgba(255, 184, 0, .55), 0 0 56px rgba(255, 46, 84, .3), 0 10px 26px rgba(0, 0, 0, .58);
+    }
+    .cabinet.is-jackpot .payline-line, .cabinet.is-rival-jackpot .payline-line {
+      background: linear-gradient(90deg, transparent 0%, #FFE27A 14%, #FF2E54 50%, #FFE27A 86%, transparent 100%);
+      box-shadow: 0 0 14px #FFB800, 0 0 22px rgba(255, 46, 84, .7);
+    }
+    .cabinet.is-jackpot .reel, .cabinet.is-rival-jackpot .reel {
+      border-color: rgba(255, 211, 80, .95);
+      animation: jackpotReel .36s ease-in-out infinite alternate;
+    }
+    .cabinet.is-jackpot #reel2, .cabinet.is-rival-jackpot #reel2 { animation-delay: .11s; }
+    .cabinet.is-jackpot #reel3, .cabinet.is-rival-jackpot #reel3 { animation-delay: .22s; }
+    .cabinet.is-jackpot .reel-symbol, .cabinet.is-rival-jackpot .reel-symbol {
+      color: #FFF3B0;
+      text-shadow: 0 0 22px rgba(255, 196, 44, .95), 0 0 42px rgba(255, 46, 84, .62), 0 2px 0 rgba(0, 0, 0, .66);
+    }
+
+    /* JACKPOT!! 롤링 카운트 오버레이 */
+    .jackpot-overlay {
+      position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center;
+      padding: 18px; cursor: pointer;
+      background: radial-gradient(ellipse at 50% 46%, rgba(255, 184, 0, .16) 0%, rgba(5, 8, 16, .32) 40%, rgba(3, 5, 10, .74) 100%);
+      animation: jpOverlayIn .18s ease-out;
+    }
+    .jackpot-card {
+      position: relative; width: min(92vw, 470px); overflow: hidden; text-align: center;
+      padding: 24px 18px 18px; border-radius: 30px;
+      background: linear-gradient(155deg, #452009 0%, #24101A 38%, #100A18 100%);
+      border: 2px solid rgba(255, 222, 108, .96);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, .24), 0 0 0 1px rgba(255, 215, 90, .28), 0 0 50px rgba(255, 184, 0, .58), 0 0 120px rgba(255, 46, 84, .3), 0 30px 80px rgba(0, 0, 0, .76);
+      animation: jpCardPop .44s cubic-bezier(.2, 1.5, .4, 1) both;
+    }
+    .jackpot-card::before {
+      content: ""; position: absolute; left: 50%; top: 50%; width: 780px; height: 780px; pointer-events: none;
+      transform: translate(-50%, -50%);
+      background: conic-gradient(from 0deg, rgba(255, 214, 80, .3) 0deg 11deg, transparent 11deg 30deg, rgba(255, 46, 84, .24) 30deg 41deg, transparent 41deg 60deg);
+      animation: jpRaySpin 5.5s linear infinite;
+    }
+    .jackpot-card > * { position: relative; z-index: 1; }
+    .jp-tiger { font-size: 50px; line-height: 1; filter: drop-shadow(0 0 24px rgba(255, 184, 0, .8)); animation: jpKickerPulse .5s ease-in-out infinite alternate; }
+    .jp-kicker {
+      margin-top: 4px; font-family: var(--font-arcade); font-size: 34px; line-height: 1; font-weight: 700; letter-spacing: .08em;
+      color: #FFF1A8; text-shadow: 0 0 18px rgba(255, 200, 60, .98), 0 0 42px rgba(255, 46, 84, .72), 0 3px 0 #7A1D00;
+      animation: jpKickerPulse .5s ease-in-out infinite alternate;
+    }
+    .jp-name { margin-top: 9px; font-size: 18px; font-weight: 800; color: #FFE4E9; text-shadow: 0 0 14px rgba(255, 46, 84, .5); }
+    .jp-amount {
+      margin: 4px 0 3px; font-family: var(--font-arcade); font-size: clamp(38px, 12vw, 54px); line-height: 1.12; font-weight: 700;
+      color: #FFE680; font-variant-numeric: tabular-nums; letter-spacing: .01em; white-space: nowrap;
+      text-shadow: 0 0 26px rgba(255, 190, 40, .95), 0 0 52px rgba(255, 46, 84, .5), 0 3px 0 #7A2400;
+    }
+    .jp-sub { font-size: 13px; font-weight: 700; color: #FFD9A6; }
+    .jp-dismiss {
+      display: inline-block; margin-top: 14px; padding: 5px 12px; border-radius: 999px;
+      font-size: 11.5px; font-weight: 700; color: #FFE9B0; background: rgba(255, 255, 255, .07);
+      border: 1px solid rgba(255, 224, 130, .3);
+    }
+
+    /* 다른 플레이어 잭팟 실시간 경고 배너 */
+    .rival-jackpot-alert {
+      position: fixed; left: 50%; top: calc(12px + env(safe-area-inset-top, 0px)); transform: translateX(-50%);
+      z-index: 75; width: min(94vw, 560px); padding: 12px 16px; border-radius: 16px; text-align: center;
+      font-size: clamp(14px, 4.2vw, 19px); line-height: 1.3; font-weight: 900; letter-spacing: -.02em; color: #2B1100;
+      background: linear-gradient(100deg, #FFE680 0%, #FFB800 38%, #FF3D5F 72%, #FFE680 100%);
+      border: 2px solid #FFF4B8; box-shadow: 0 0 34px rgba(255, 184, 0, .8), 0 0 70px rgba(255, 46, 84, .4), 0 14px 34px rgba(0, 0, 0, .55);
+      animation: rivalAlertIn .34s cubic-bezier(.2, 1.5, .4, 1) both, rivalAlertPulse .62s ease-in-out infinite .34s;
+      text-shadow: 0 1px 0 rgba(255, 255, 255, .45);
+    }
+
+    @keyframes jackpotShake {
+      0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+      10% { transform: translate3d(-7px, 3px, 0) rotate(-.7deg); }
+      20% { transform: translate3d(7px, -3px, 0) rotate(.7deg); }
+      30% { transform: translate3d(-6px, 2px, 0) rotate(-.55deg); }
+      40% { transform: translate3d(6px, -2px, 0) rotate(.55deg); }
+      50% { transform: translate3d(-5px, 2px, 0) rotate(-.4deg); }
+      60% { transform: translate3d(5px, -1px, 0) rotate(.4deg); }
+      70% { transform: translate3d(-3px, 1px, 0) rotate(-.25deg); }
+      85% { transform: translate3d(2px, 0, 0) rotate(.12deg); }
+    }
+    @keyframes jackpotCabinetGlow {
+      0% { box-shadow: inset 0 2px 0 rgba(255, 255, 255, .2), inset 0 -2px 0 rgba(0, 0, 0, .65), 0 0 30px rgba(255, 184, 0, .45), 0 0 58px rgba(255, 46, 84, .2), 0 24px 54px rgba(0, 0, 0, .62); }
+      100% { box-shadow: inset 0 2px 0 rgba(255, 250, 210, .55), inset 0 -2px 0 rgba(0, 0, 0, .65), 0 0 52px rgba(255, 205, 60, .85), 0 0 92px rgba(255, 46, 84, .5), 0 24px 54px rgba(0, 0, 0, .62); }
+    }
+    @keyframes jackpotTrimChase { 0% { background-position: 0% 50%; } 100% { background-position: 260% 50%; } }
+    @keyframes jackpotMarquee { 0% { filter: brightness(1); } 100% { filter: brightness(1.28); } }
+    @keyframes jackpotBulb { 0%, 100% { opacity: .28; transform: scale(.78); } 50% { opacity: 1; transform: scale(1.38); } }
+    @keyframes jackpotReel {
+      0% { box-shadow: 0 0 0 1px rgba(255, 211, 80, .35), 0 0 12px rgba(255, 184, 0, .38), inset 0 0 16px rgba(255, 46, 84, .12), 0 4px 12px rgba(0, 0, 0, .6); }
+      100% { box-shadow: 0 0 0 1px rgba(255, 224, 110, .7), 0 0 28px rgba(255, 205, 60, .8), inset 0 0 24px rgba(255, 46, 84, .34), 0 4px 12px rgba(0, 0, 0, .6); }
+    }
+    @keyframes goldFlash { 0% { opacity: 0; } 10% { opacity: 1; } 100% { opacity: 0; } }
+    @keyframes jpOverlayIn { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes jpCardPop {
+      0% { transform: scale(.72) rotate(-3deg); opacity: 0; }
+      65% { transform: scale(1.05) rotate(1deg); opacity: 1; }
+      100% { transform: scale(1) rotate(0deg); opacity: 1; }
+    }
+    @keyframes jpKickerPulse { 0% { transform: scale(1); filter: brightness(1); } 100% { transform: scale(1.06); filter: brightness(1.24); } }
+    @keyframes jpRaySpin { from { transform: translate(-50%, -50%) rotate(0deg); } to { transform: translate(-50%, -50%) rotate(360deg); } }
+    @keyframes rivalAlertIn { from { opacity: 0; transform: translate(-50%, -18px) scale(.86); } to { opacity: 1; transform: translate(-50%, 0) scale(1); } }
+    @keyframes rivalAlertPulse { 0%, 100% { filter: brightness(1); } 50% { filter: brightness(1.18); } }
+
+    @media (max-width: 380px) {
+      .jp-kicker { font-size: 29px; }
+      .jp-amount { font-size: 36px; }
+    }
+
     @media (prefers-reduced-motion: reduce) {
       *, *::before, *::after { animation-duration: .001s !important; animation-iteration-count: 1 !important; }
     }
@@ -1000,7 +1159,7 @@
         </aside>
 
         <div class="machine" id="machine">
-          <div class="cabinet">
+          <div id="cabinet" class="cabinet">
             <div class="marquee" aria-hidden="true">
               <div class="mq-lights"><i></i><i></i><i></i></div>
               <div class="mq-center">
@@ -1130,6 +1289,22 @@
     </div>
   </div>
 
+  <div id="goldFlash" class="gold-flash" aria-hidden="true"></div>
+  <canvas id="fxCanvas" class="fx-canvas" data-active="0" data-frames="0" aria-hidden="true"></canvas>
+
+  <div id="jackpotOverlay" class="jackpot-overlay hidden" role="dialog" aria-modal="false" aria-label="잭팟 축하">
+    <div class="jackpot-card">
+      <div class="jp-tiger" aria-hidden="true">🐯</div>
+      <div class="jp-kicker">🎰 JACKPOT!!</div>
+      <div class="jp-name" id="jpName"></div>
+      <div class="jp-amount" id="jpAmount">+0 🐯</div>
+      <div class="jp-sub">자기 이름 3글자 완성!</div>
+      <div class="jp-dismiss">화면을 탭하면 바로 닫혀요</div>
+    </div>
+  </div>
+
+  <div id="rivalJackpotAlert" class="rival-jackpot-alert hidden" role="status" aria-live="assertive"></div>
+
   <div id="toast" class="toast hidden"></div>
 
   <script>
@@ -1181,10 +1356,17 @@
       return q ? sanitizeRoom(q) : 'main';
     })();
 
-    /* ============================================================ 사운드 (Web Audio 합성) */
+    /* ============================================================ 사운드 (Web Audio 합성 카지노 사운드 엔진) */
     const Sound = (function () {
       let ac = null, master = null;
+      let unlocked = false;
       let on = load(LS.sound, 'on') !== 'off';
+      const MASTER_VOL = 0.55;
+      function applyGain() {
+        if (!ac || !master) return;
+        try { master.gain.setTargetAtTime(on ? MASTER_VOL : 0, ac.currentTime, 0.015); }
+        catch (e) { master.gain.value = on ? MASTER_VOL : 0; }
+      }
       function ctx() {
         if (!ac) {
           const AC = window.AudioContext || window.webkitAudioContext;
@@ -1192,45 +1374,97 @@
           try {
             ac = new AC();
             master = ac.createGain();
-            master.gain.value = 0.5;
+            master.gain.value = on ? MASTER_VOL : 0;
             master.connect(ac.destination);
-          } catch (e) { ac = null; return null; }
+          } catch (e) { ac = null; master = null; return null; }
         }
-        if (ac.state === 'suspended') ac.resume().catch(function () {});
+        if (ac.state === 'suspended') { try { ac.resume().catch(function () {}); } catch (e) { /* ignore */ } }
         return ac;
       }
       function tone(freq, dur, o) {
-        if (!on) return;
-        const a = ctx(); if (!a) return;
+        if (!on || !unlocked) return;
+        const a = ctx(); if (!a || !master) return;
         o = o || {};
         const t0 = a.currentTime + (o.delay || 0);
         const osc = a.createOscillator();
         const g = a.createGain();
         osc.type = o.type || 'sine';
-        osc.frequency.setValueAtTime(freq, t0);
-        if (o.to) osc.frequency.exponentialRampToValueAtTime(o.to, t0 + dur);
-        const vol = o.gain == null ? 0.12 : o.gain;
+        const f0 = Math.max(20, Number(freq) || 440);
+        osc.frequency.setValueAtTime(f0, t0);
+        if (o.to) osc.frequency.exponentialRampToValueAtTime(Math.max(20, Number(o.to) || 60), t0 + dur);
+        const vol = Math.max(0.0002, Math.min(0.3, o.gain == null ? 0.12 : o.gain));
         g.gain.setValueAtTime(0.0001, t0);
-        g.gain.exponentialRampToValueAtTime(vol, t0 + (o.attack || 0.008));
-        g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+        g.gain.exponentialRampToValueAtTime(vol, t0 + Math.max(0.004, o.attack || 0.008));
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + Math.max(0.02, dur));
         osc.connect(g); g.connect(master);
-        osc.start(t0); osc.stop(t0 + dur + 0.03);
+        osc.start(t0); osc.stop(t0 + dur + 0.04);
+      }
+      function coinClink(base, gain, delay) {
+        // 금속성 동전 소리: 배음 3개를 아주 짧게 겹쳐 짤랑거리는 질감을 만듭니다.
+        tone(base, 0.085, { type: 'triangle', gain: gain, delay: delay });
+        tone(base * 1.47, 0.065, { type: 'sine', gain: gain * 0.62, delay: delay + 0.01 });
+        tone(base * 2.08, 0.045, { type: 'sine', gain: gain * 0.35, delay: delay + 0.02 });
       }
       const sfx = {
         tick() { tone(1250, 0.018, { type: 'square', gain: 0.018 }); },
+        spinClick() {
+          tone(190, 0.06, { type: 'square', gain: 0.085, to: 82 });
+          tone(1320, 0.02, { type: 'triangle', gain: 0.045, delay: 0.01 });
+        },
+        stopClick() {
+          tone(270, 0.065, { type: 'square', gain: 0.12, to: 96 });
+          tone(1180, 0.025, { type: 'triangle', gain: 0.06, delay: 0.011 });
+        },
         clack() { tone(240, 0.07, { type: 'square', gain: 0.13, to: 88 }); tone(1100, 0.025, { type: 'triangle', gain: 0.06, delay: 0.012 }); },
-        coin() { tone(1320, 0.09, { type: 'triangle', gain: 0.14 }); tone(1760, 0.16, { type: 'triangle', gain: 0.14, delay: 0.07 }); tone(2637, 0.2, { type: 'sine', gain: 0.07, delay: 0.14 }); },
+        tension() {
+          tone(880, 0.16, { type: 'triangle', gain: 0.11 });
+          tone(1174.66, 0.18, { type: 'triangle', gain: 0.11, delay: 0.11 });
+          tone(1760, 0.32, { type: 'sine', gain: 0.065, delay: 0.22 });
+        },
+        steal() {
+          tone(1568, 0.08, { type: 'triangle', gain: 0.14 });
+          tone(2093, 0.12, { type: 'triangle', gain: 0.13, delay: 0.06 });
+          tone(2637, 0.18, { type: 'sine', gain: 0.07, delay: 0.12 });
+          tone(784, 0.2, { type: 'triangle', gain: 0.1, delay: 0.16 });
+        },
+        coin() { this.steal(); },
         jackpot() {
-          [523.25, 659.25, 783.99, 1046.5, 1318.5, 1568, 2093].forEach(function (f, i) {
-            tone(f, 0.22, { type: 'triangle', gain: 0.16, delay: i * 0.09 });
-            tone(f / 2, 0.22, { type: 'sawtooth', gain: 0.045, delay: i * 0.09 });
+          // 승리의 메이저 코드 아르페지오 + 1.4초 카운트업과 동기화된 동전 쏟아짐
+          const notes = [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98, 2093.0];
+          notes.forEach(function (f, i) {
+            tone(f, 0.28, { type: 'triangle', gain: 0.16, delay: 0.02 + i * 0.085 });
+            tone(f / 2, 0.26, { type: 'sawtooth', gain: 0.045, delay: 0.02 + i * 0.085 });
           });
-          [1046.5, 1318.5, 1568, 2093].forEach(function (f) { tone(f, 0.9, { type: 'triangle', gain: 0.09, delay: 0.72 }); });
-          tone(130, 0.4, { type: 'sine', gain: 0.2, delay: 0.72, to: 60 });
+          [523.25, 659.25, 783.99, 1046.5].forEach(function (f) {
+            tone(f, 1.35, { type: 'sine', gain: 0.055, delay: 0.66 });
+            tone(f, 1.0, { type: 'triangle', gain: 0.036, delay: 1.04 });
+          });
+          tone(120, 0.52, { type: 'sine', gain: 0.22, delay: 0.04, to: 42 });
+          let d = 0.04;
+          while (d < 1.42) {
+            const base = 2300 + Math.random() * 1900;
+            coinClink(base, 0.05 + Math.random() * 0.04, d);
+            d += 0.055 + Math.random() * 0.03;
+          }
+          tone(2093, 1.25, { type: 'sine', gain: 0.04, delay: 1.0 });
+          tone(2637, 1.15, { type: 'sine', gain: 0.032, delay: 1.12 });
+        },
+        rivalJackpot() {
+          // 다른 좌석의 잭팟: 짧은 사이렌 + 팡파레 + 동전 짤랑
+          [0, 0.16, 0.32, 0.48].forEach(function (d, i) {
+            tone(i % 2 ? 1174.66 : 880, 0.17, { type: 'square', gain: 0.05, delay: d });
+          });
+          [523.25, 659.25, 783.99, 1046.5].forEach(function (f, i) {
+            tone(f, 0.24, { type: 'triangle', gain: 0.105, delay: 0.09 + i * 0.07 });
+          });
+          for (let i = 0; i < 8; i++) {
+            const d = 0.06 + i * 0.075 + Math.random() * 0.02;
+            coinClink(2300 + Math.random() * 1600, 0.04 + Math.random() * 0.02, d);
+          }
         },
         gameover() { [392, 329.6, 261.6, 196].forEach(function (f, i) { tone(f, 0.34, { type: 'sawtooth', gain: 0.1, delay: i * 0.19 }); }); },
         win() {
-          [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach(function (f, i) { tone(f, 0.3, { type: 'triangle', gain: 0.15, delay: i * 0.1 }); });
+          [523.25, 659.25, 783.99, 1046.5, 1318.51].forEach(function (f, i) { tone(f, 0.3, { type: 'triangle', gain: 0.15, delay: i * 0.1 }); });
           [523.25, 659.25, 783.99, 1046.5, 1568].forEach(function (f) { tone(f, 1.15, { type: 'sine', gain: 0.065, delay: 0.56 }); });
         },
         start() { [440, 587.33, 880].forEach(function (f, i) { tone(f, 0.2, { type: 'triangle', gain: 0.13, delay: i * 0.09 }); }); },
@@ -1241,9 +1475,194 @@
       return {
         sfx: sfx,
         isOn: function () { return on; },
-        toggle: function () { on = !on; save(LS.sound, on ? 'on' : 'off'); if (on) { ctx(); sfx.blip(); } return on; },
-        unlock: function () { ctx(); },
+        toggle: function () {
+          on = !on;
+          save(LS.sound, on ? 'on' : 'off');
+          if (on) { unlocked = true; ctx(); applyGain(); sfx.blip(); }
+          else { applyGain(); }
+          return on;
+        },
+        unlock: function () {
+          unlocked = true;
+          ctx();
+          applyGain();
+        },
+        isUnlocked: function () { return unlocked; },
       };
+    })();
+
+    /* ============================================================ 잭팟 코인·컨페티 캔버스 FX */
+    const Fx = (function () {
+      const canvas = $('fxCanvas');
+      const c2d = canvas ? canvas.getContext('2d') : null;
+      const DEFAULT_DURATION = 3200;
+      let W = 0, H = 0, dpr = 1;
+      let particles = [];
+      let raf = null, active = false, startT = 0, endAt = 0, lastT = 0, lastRain = 0, frames = 0;
+      let coinSprite = null;
+      function perfNow() { return (window.performance && window.performance.now) ? window.performance.now() : Date.now(); }
+      function makeCoinSprite() {
+        if (coinSprite) return coinSprite;
+        const c = document.createElement('canvas');
+        c.width = 64; c.height = 64;
+        const g = c.getContext('2d');
+        if (!g) return null;
+        const grd = g.createRadialGradient(22, 18, 3, 32, 32, 31);
+        grd.addColorStop(0, '#FFFAD1');
+        grd.addColorStop(0.3, '#FFD94E');
+        grd.addColorStop(0.68, '#F0A300');
+        grd.addColorStop(1, '#8E4A00');
+        g.beginPath(); g.arc(32, 32, 28, 0, Math.PI * 2); g.fillStyle = grd; g.fill();
+        g.lineWidth = 4; g.strokeStyle = '#FFEE9A'; g.stroke();
+        g.beginPath(); g.arc(32, 32, 20, 0, Math.PI * 2); g.lineWidth = 2; g.strokeStyle = 'rgba(120, 55, 0, .55)'; g.stroke();
+        g.font = '26px serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillText('🐯', 32, 34);
+        coinSprite = c;
+        return coinSprite;
+      }
+      function resize() {
+        if (!canvas || !c2d) return;
+        dpr = Math.min(window.devicePixelRatio || 1, 2);
+        W = Math.max(1, window.innerWidth || 390);
+        H = Math.max(1, window.innerHeight || 844);
+        canvas.width = Math.round(W * dpr);
+        canvas.height = Math.round(H * dpr);
+        canvas.style.width = W + 'px';
+        canvas.style.height = H + 'px';
+        c2d.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+      function coinP(x, y, vx, vy, sizeMin, sizeMax) {
+        return {
+          kind: 'coin', x: x, y: y, vx: vx, vy: vy,
+          rot: Math.random() * Math.PI * 2, vr: (Math.random() - 0.5) * 10,
+          flip: Math.random() * Math.PI * 2, flipSpeed: 5 + Math.random() * 7,
+          size: sizeMin + Math.random() * (sizeMax - sizeMin), life: 2.0 + Math.random() * 1.1,
+        };
+      }
+      function confettiP(x, y, vx, vy) {
+        const colors = ['#FFD84A', '#FF2E54', '#00E5FF', '#00F5A0', '#FFFFFF', '#FF8A3D', '#C3B0FF'];
+        return {
+          kind: 'confetti', x: x, y: y, vx: vx, vy: vy,
+          rot: Math.random() * Math.PI * 2, vr: (Math.random() - 0.5) * 16,
+          flip: Math.random() * Math.PI * 2, flipSpeed: 4 + Math.random() * 7,
+          w: 5 + Math.random() * 6, h: 9 + Math.random() * 8,
+          color: colors[Math.floor(Math.random() * colors.length)], life: 1.8 + Math.random() * 1.3,
+        };
+      }
+      function spawnBurst() {
+        const cx = W * 0.5, cy = H * 0.42;
+        for (let i = 0; i < 76; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const sp = 260 + Math.random() * 560;
+          particles.push(coinP(cx, cy, Math.cos(ang) * sp, Math.sin(ang) * sp - 180, 18, 36));
+        }
+        for (let i = 0; i < 130; i++) {
+          const ang = Math.random() * Math.PI * 2;
+          const sp = 190 + Math.random() * 620;
+          particles.push(confettiP(cx, cy, Math.cos(ang) * sp, Math.sin(ang) * sp - 240));
+        }
+      }
+      function spawnRain() {
+        if (particles.length > 620) return;
+        for (let i = 0; i < 3; i++) {
+          const x = Math.random() * W;
+          const y = -24 - Math.random() * 40;
+          const vx = (Math.random() - 0.5) * 100;
+          if (Math.random() < 0.4) particles.push(coinP(x, y, vx, 140 + Math.random() * 220, 16, 30));
+          else particles.push(confettiP(x, y, vx, 105 + Math.random() * 240));
+        }
+      }
+      function stop() {
+        active = false;
+        if (raf != null) { cancelAnimationFrame(raf); raf = null; }
+        particles = [];
+        window.removeEventListener('resize', resize);
+        if (canvas) canvas.dataset.active = '0';
+        if (c2d && canvas) {
+          c2d.save();
+          c2d.setTransform(1, 0, 0, 1, 0, 0);
+          c2d.clearRect(0, 0, canvas.width, canvas.height);
+          c2d.restore();
+        }
+      }
+      function drawFrame(now) {
+        if (!active) return;
+        if (now >= endAt) { stop(); return; }
+        const t = now - startT;
+        if (t < 2250 && now - lastRain > 27) { lastRain = now; spawnRain(); }
+        const dt = Math.min(0.036, Math.max(0.001, (now - lastT) / 1000));
+        lastT = now;
+        const gravCoin = 880, gravConf = 540;
+        for (let i = 0; i < particles.length; i++) {
+          const p = particles[i];
+          if (p.kind === 'coin') {
+            p.vy += gravCoin * dt;
+            p.vx *= (1 - 0.28 * dt);
+          } else {
+            p.vy += gravConf * dt;
+            p.vx += Math.sin(p.flip * 0.85) * 22 * dt;
+            if (p.vy > 460) p.vy = 460;
+          }
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.rot += p.vr * dt;
+          p.flip += p.flipSpeed * dt;
+          p.life -= dt;
+        }
+        particles = particles.filter(function (p) {
+          return p.life > 0 && p.y < H + 90 && p.x > -90 && p.x < W + 90;
+        });
+        c2d.clearRect(0, 0, W, H);
+        // 컨페티 먼저, 그 위에 반짝이는 금화
+        for (let i = 0; i < particles.length; i++) {
+          const p = particles[i];
+          if (p.kind !== 'confetti') continue;
+          c2d.save();
+          c2d.globalAlpha = Math.max(0, Math.min(1, p.life * 1.8));
+          c2d.translate(p.x, p.y);
+          c2d.rotate(p.rot);
+          c2d.scale(0.28 + Math.abs(Math.cos(p.flip)) * 0.72, 1);
+          c2d.fillStyle = p.color;
+          c2d.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
+          c2d.restore();
+        }
+        const sprite = makeCoinSprite();
+        if (sprite) {
+          for (let i = 0; i < particles.length; i++) {
+            const p = particles[i];
+            if (p.kind !== 'coin') continue;
+            c2d.save();
+            c2d.globalAlpha = Math.max(0, Math.min(1, p.life * 1.8));
+            c2d.translate(p.x, p.y);
+            c2d.rotate(p.rot * 0.35);
+            c2d.scale(0.24 + Math.abs(Math.cos(p.flip)) * 0.76, 1);
+            c2d.drawImage(sprite, -p.size / 2, -p.size / 2, p.size, p.size);
+            c2d.restore();
+          }
+        }
+        frames++;
+        if (canvas && frames % 6 === 0) canvas.dataset.frames = String(frames);
+        raf = requestAnimationFrame(drawFrame);
+      }
+      function start(duration) {
+        if (!canvas || !c2d) return;
+        stop();
+        resize();
+        makeCoinSprite();
+        particles = [];
+        spawnBurst();
+        startT = perfNow();
+        endAt = startT + (Number(duration) || DEFAULT_DURATION);
+        lastT = startT;
+        lastRain = startT;
+        frames = 0;
+        active = true;
+        canvas.dataset.active = '1';
+        canvas.dataset.frames = '0';
+        window.addEventListener('resize', resize);
+        raf = requestAnimationFrame(drawFrame);
+      }
+      return { start: start, stop: stop, isActive: function () { return active; } };
     })();
 
     /* ============================================================ 상태 */
@@ -1274,9 +1693,137 @@
       leverTimer: null,
       drumRaf: null,
       drumLastT: 0,
+      flashTimer: null,
+      jackpotTimer: null,
+      jackpotCountRaf: null,
+      rivalTimer: null,
+      tensionKey: '',
     };
 
     function serverNow() { return Date.now() + S.clockOffset; }
+    function nowMs() { return (window.performance && window.performance.now) ? window.performance.now() : Date.now(); }
+
+    /* ============================================================ 잭팟 풀 연출 */
+    function triggerGoldFlash() {
+      const el = $('goldFlash');
+      if (!el) return;
+      el.classList.remove('flash');
+      void el.offsetWidth;
+      el.classList.add('flash');
+      clearTimeout(S.flashTimer);
+      S.flashTimer = setTimeout(function () { el.classList.remove('flash'); S.flashTimer = null; }, 780);
+    }
+
+    function dismissJackpotCelebration() {
+      clearTimeout(S.jackpotTimer);
+      S.jackpotTimer = null;
+      if (S.jackpotCountRaf != null) {
+        cancelAnimationFrame(S.jackpotCountRaf);
+        S.jackpotCountRaf = null;
+      }
+      const ov = $('jackpotOverlay');
+      if (ov) ov.classList.add('hidden');
+      const cab = $('cabinet');
+      if (cab) cab.classList.remove('is-jackpot');
+      const m = $('machine');
+      if (m) m.classList.remove('is-jackpot');
+      Fx.stop();
+    }
+
+    function startJackpotCelebration(name, amount) {
+      dismissJackpotCelebration();
+      const target = Math.max(0, Number(amount) || JACKPOT_AMOUNT);
+      const playerName = name || '플레이어';
+      $('jpName').textContent = playerName;
+      $('jpAmount').textContent = '+0 🐯';
+      const ov = $('jackpotOverlay');
+      if (!ov) return;
+      ov.classList.remove('hidden');
+      const card = ov.querySelector('.jackpot-card');
+      if (card) { card.style.animation = 'none'; void card.offsetWidth; card.style.animation = ''; }
+      const cab = $('cabinet');
+      if (cab) cab.classList.add('is-jackpot');
+      const m = $('machine');
+      if (m) {
+        m.classList.remove('is-jackpot');
+        void m.offsetWidth;
+        m.classList.add('is-jackpot');
+      }
+      triggerGoldFlash();
+      try { if (navigator.vibrate) navigator.vibrate([80, 40, 120, 40, 200]); } catch (e) { /* vibrate unsupported */ }
+      Fx.start(3200);
+      Sound.sfx.jackpot();
+      const start = nowMs();
+      const dur = 1400;
+      function tick() {
+        const u = Math.max(0, Math.min(1, (nowMs() - start) / dur));
+        const val = u >= 1 ? target : Math.min(target, Math.round(target * (1 - Math.pow(1 - u, 3)) / 10) * 10);
+        $('jpAmount').textContent = '+' + fmt(val) + ' 🐯';
+        if (u < 1) S.jackpotCountRaf = requestAnimationFrame(tick);
+        else { S.jackpotCountRaf = null; $('jpAmount').textContent = '+' + fmt(target) + ' 🐯'; }
+      }
+      S.jackpotCountRaf = requestAnimationFrame(tick);
+      S.jackpotTimer = setTimeout(dismissJackpotCelebration, 3200);
+    }
+
+    function dismissRivalJackpot() {
+      clearTimeout(S.rivalTimer);
+      S.rivalTimer = null;
+      const el = $('rivalJackpotAlert');
+      if (el) el.classList.add('hidden');
+      const cab = $('cabinet');
+      if (cab) cab.classList.remove('is-rival-jackpot');
+    }
+
+    function showRivalJackpot(name, amount) {
+      clearTimeout(S.rivalTimer);
+      const el = $('rivalJackpotAlert');
+      if (!el) return;
+      const target = Math.max(0, Number(amount) || JACKPOT_AMOUNT);
+      el.textContent = '🚨 ' + (name || '플레이어') + ' 잭팟 폭발!! +' + fmt(target) + ' 🐯';
+      el.classList.add('hidden');
+      void el.offsetWidth;
+      el.classList.remove('hidden');
+      const cab = $('cabinet');
+      if (cab) {
+        cab.classList.remove('is-rival-jackpot');
+        void cab.offsetWidth;
+        cab.classList.add('is-rival-jackpot');
+      }
+      Sound.sfx.rivalJackpot();
+      S.rivalTimer = setTimeout(dismissRivalJackpot, 3200);
+    }
+
+    function handleJackpotLog(e) {
+      const you = S.data && S.data.you;
+      const room = S.data && S.data.room;
+      const isOwn = !!(you && e.seat === you.seat);
+      let name = '';
+      if (room && Array.isArray(room.players)) {
+        const pl = room.players.find(function (p) { return p.seat === e.seat; });
+        if (pl) name = pl.name;
+      }
+      if (!name) {
+        const m = /^👑\s*(\S+)\s+잭팟/.exec(e.text || '');
+        name = m ? m[1] : '플레이어';
+      }
+      const amount = Number(e.amount) || JACKPOT_AMOUNT;
+      if (isOwn) startJackpotCelebration(name, amount);
+      else showRivalJackpot(name, amount);
+    }
+
+    function maybePlayTensionChime(room, you, spin) {
+      if (!spin || spin.done || spin.step !== 3) { S.tensionKey = ''; return; }
+      const prefix = String(spin.r1 || '') + String(spin.r2 || '');
+      const act = activeList(room);
+      const hit = act.some(function (p) { return chars3(p.name).slice(0, 2).join('') === prefix; });
+      if (!hit) { S.tensionKey = ''; return; }
+      const key = [room.startedAt || 0, you.seat, spin.stop2At || 0, prefix].join('|');
+      if (S.tensionKey !== key) {
+        S.tensionKey = key;
+        Sound.sfx.tension();
+      }
+    }
 
     function toast(msg) {
       const el = $('toast');
@@ -1356,6 +1903,7 @@
       const fresh = log.filter(function (e) { return !S.logSeen.has(e.id); }).sort(function (a, b) { return a.id - b.id; });
       for (const e of fresh) {
         S.logSeen.add(e.id);
+        if (e.type === 'jackpot') handleJackpotLog(e);
         playLogSound(e);
       }
       if (S.logSeen.size > 600) {
@@ -1369,9 +1917,9 @@
       const you = S.data && S.data.you;
       switch (e.type) {
         case 'start': Sound.sfx.start(); break;
-        case 'stop': Sound.sfx.clack(); break;
-        case 'steal': Sound.sfx.coin(); break;
-        case 'jackpot': Sound.sfx.jackpot(); break;
+        case 'stop': if (!you || e.seat !== you.seat) Sound.sfx.clack(); break;
+        case 'steal': Sound.sfx.steal(); break;
+        case 'jackpot': break; // own/rival jackpot handler가 팡파레·동전·사이렌을 재생합니다.
         case 'gameover': Sound.sfx.gameover(); break;
         case 'winner': Sound.sfx.win(); break;
         case 'miss': if (you && e.seat === you.seat) Sound.sfx.missSoft(); break;
@@ -1750,6 +2298,7 @@
     function renderGame(room, you) {
       const now = serverNow();
       const spin = you.spin;
+      maybePlayTensionChime(room, you, spin);
 
       // ---- leaderboard
       const sorted = room.players.slice().sort(function (a, b) { return (b.tokens - a.tokens) || (a.seat - b.seat); });
@@ -2022,6 +2571,9 @@
       S.staleCount = 0;
       clearTimeout(S.stop3Timer);
       updateTick(false);
+      dismissJackpotCelebration();
+      dismissRivalJackpot();
+      S.tensionKey = '';
       Modal.close('endedModal');
     }
 
@@ -2082,9 +2634,9 @@
         if (!you) return;
         const spin = you.spin;
         const spinning = !!(spin && !spin.done);
-        if (!spinning) { kickLever(); act('spin'); return; }
-        if (spin.step === 1) { act('stop1', { char: currentReelChar(1) }); return; }
-        if (spin.step === 2) { act('stop2', { char: currentReelChar(2) }); return; }
+        if (!spinning) { Sound.sfx.spinClick(); kickLever(); act('spin'); return; }
+        if (spin.step === 1) { Sound.sfx.stopClick(); act('stop1', { char: currentReelChar(1) }); return; }
+        if (spin.step === 2) { Sound.sfx.stopClick(); act('stop2', { char: currentReelChar(2) }); return; }
         // step 3: 3번 슬롯은 멈출 수 없는 랜덤 — 버튼이 잠겨 있어 무시합니다.
       });
 
@@ -2099,9 +2651,11 @@
 
       $('btnSound').addEventListener('click', function () {
         const on = Sound.toggle();
-        $('btnSound').textContent = on ? '🔊' : '🔇';
+        setSoundButton(on);
         toast(on ? '🔊 소리 켜짐' : '🔇 소리 꺼짐');
       });
+      $('jackpotOverlay').addEventListener('click', dismissJackpotCelebration);
+      $('rivalJackpotAlert').addEventListener('click', dismissRivalJackpot);
 
       $('btnReset').addEventListener('click', function () {
         openConfirm('🔄 새 게임을 준비할까요?\n봇은 제거되고 모두 대기실로 돌아갑니다.', function () { act('reset'); });
@@ -2125,13 +2679,23 @@
       $('endedModal').addEventListener('click', function (e) { if (e.target === $('endedModal')) Modal.close('endedModal'); });
 
       document.addEventListener('pointerdown', function () { Sound.unlock(); }, { passive: true });
+      document.addEventListener('keydown', function () { Sound.unlock(); });
       document.addEventListener('visibilitychange', function () { if (!document.hidden) poll(); });
+    }
+
+    function setSoundButton(on) {
+      const b = $('btnSound');
+      if (!b) return;
+      b.textContent = on ? '🔊' : '🔇';
+      b.setAttribute('aria-label', on ? '소리 끄기' : '소리 켜기');
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+      b.title = on ? '소리 끄기' : '소리 켜기';
     }
 
     /* ============================================================ 초기화 */
     function init() {
       bindEvents();
-      $('btnSound').textContent = Sound.isOn() ? '🔊' : '🔇';
+      setSoundButton(Sound.isOn());
       const savedName = load(LS.name, '');
       if (savedName) $('nameInput').value = savedName;
       $('roomCodeTxt').textContent = roomCode;

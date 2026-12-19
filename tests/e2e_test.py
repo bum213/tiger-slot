@@ -323,6 +323,19 @@ def main():
             p1.goto(f"{BASE}/?room={room}", wait_until="domcontentloaded")
             p1.wait_for_selector("#viewJoin:not(.hidden)")
             check(p1.inner_text("#joinRoomCode") == room, "join 화면에 방 코드 표시")
+
+            # --- 사운드 토글: 기본 ON, 클릭 시 OFF/ON, localStorage 유지(새로고침 후에도 유지)
+            check(p1.inner_text("#btnSound").strip() == "🔊", "사운드 토글 기본 활성(🔊)")
+            p1.click("#btnSound")
+            check(p1.inner_text("#btnSound").strip() == "🔇" and p1.evaluate("localStorage.getItem('tigerSlotSound')") == "off",
+                  "사운드 토글 클릭 → 🔇 · localStorage 'off' 저장")
+            p1.reload(wait_until="domcontentloaded")
+            p1.wait_for_selector("#viewJoin:not(.hidden)")
+            check(p1.inner_text("#btnSound").strip() == "🔇", "새로고침 후에도 🔇 사운드 꺼짐 상태 유지")
+            p1.click("#btnSound")
+            check(p1.inner_text("#btnSound").strip() == "🔊" and p1.evaluate("localStorage.getItem('tigerSlotSound')") == "on",
+                  "다시 클릭 → 🔊 · localStorage 'on' 저장")
+
             p1.fill("#nameInput", "김철수")
             check(p1.inner_text("#nameCount").strip() == "3/3", "이름 3글자 입력 → 카운터 3/3")
             check(p1.is_enabled("#btnJoin"), "3글자 입력 시 입장 버튼 활성화")
@@ -498,6 +511,20 @@ def main():
             check("뺏기" in feed and "이영희" in feed, "활동 피드에 뺏기 기록")
             p1.screenshot(path=str(SHOTS / "04_steal.png"))
 
+            # --- 다른 기기(이영희)를 미리 열어 두고, 잭팟이 터질 때 방 전체 실시간 경고를 확인
+            ctx2 = new_mobile_ctx()
+            ctx2.add_init_script("localStorage.setItem('tigerSlotClientId','c2'); localStorage.setItem('tigerSlotName','이영희');")
+            p2 = ctx2.new_page()
+            p2.on("console", lambda m: errors.append("console: " + m.text) if m.type == "error" else None)
+            p2.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
+            p2.goto(f"{BASE}/?room={room}", wait_until="domcontentloaded")
+            p2.wait_for_selector("#tutorialModal:not(.hidden)", timeout=6000)
+            p2.click("#tutClose")
+            p2.wait_for_selector("#viewGame:not(.hidden)")
+            p2.wait_for_function("() => document.getElementById('myTokens').textContent.trim() === '80'")
+            check(True, "다른 기기(이영희): 튜토리얼 1회 표시 후 내 토큰 80 반영")
+            check("115" in p2.text_content('.pcard[data-seat="0"]'), "다른 기기에서도 김철수 115 🐯 실시간 반영")
+
             # --- 잭팟: 김철수 「김철수」를 타이밍으로 고르기 → +10,000
             t_queue([0.01])  # 3번 슬롯: 내 이름 앞2글자 일치 → 잭팟 10%
             p1.click("#btnAction")
@@ -513,6 +540,52 @@ def main():
             check(p1.inner_text("#sym2").strip() == "철", "STOP 2 → '철' 고정")
             check("내 이름 앞 2글자 일치" in p1.inner_text("#resultBanner"), "내 이름 앞2글자 일치 안내")
             p1.wait_for_function("() => document.getElementById('resultBanner').textContent.includes('잭팟')", timeout=8000)
+            # ---- 잭팟 풀 연출: 오버레이 롤링 카운트·is-jackpot·셰이크·골드 플래시·코인 캔버스
+            p1.wait_for_selector("#jackpotOverlay:not(.hidden)", timeout=3000)
+            check("🎰 JACKPOT!!" in p1.inner_text("#jackpotOverlay .jackpot-card") and p1.inner_text("#jpName").strip() == "김철수",
+                  "잭팟 오버레이 카드 표시: 🎰 JACKPOT!! · 플레이어 이름 김철수")
+            mid_text = p1.inner_text("#jpAmount")
+            mid_val = int("".join(ch for ch in mid_text if ch.isdigit()) or "0")
+            check(0 <= mid_val < 10000, f"롤링 카운트 진행 중간값이 10,000 미만 (측정 {mid_text})", mid_text)
+            check(p1.evaluate("getComputedStyle(document.getElementById('jpAmount')).fontVariantNumeric.includes('tabular-nums')"),
+                  "롤링 카운터 숫자 고정폭(tabular-nums)")
+            check(p1.evaluate("document.getElementById('cabinet').classList.contains('is-jackpot')"), "캐비닛 is-jackpot 상태 활성")
+            check(p1.evaluate("document.getElementById('machine').classList.contains('is-jackpot')"), "스테이지/머신 is-jackpot 상태 활성")
+            check(p1.evaluate("getComputedStyle(document.getElementById('machine')).animationName.includes('jackpotShake')"),
+                  "머신에 @keyframes jackpotShake 셰이크 적용")
+            check(p1.evaluate("getComputedStyle(document.getElementById('cabinet')).animationName.includes('jackpotCabinetGlow')"),
+                  "캐비닛 골드/크림슨 펄스 애니메이션 적용")
+            check(p1.evaluate("document.getElementById('goldFlash').classList.contains('flash')"), "골드 풀스크린 플래시 발동")
+            check(p1.evaluate("document.getElementById('fxCanvas').dataset.active") == "1", "코인·컨페티 캔버스 파티클 시작(data-active=1)")
+            p1.wait_for_function("() => Number(document.getElementById('fxCanvas').dataset.frames) > 0", timeout=2000)
+            frames1 = int(p1.evaluate("document.getElementById('fxCanvas').dataset.frames"))
+            p1.wait_for_timeout(240)
+            frames2 = int(p1.evaluate("document.getElementById('fxCanvas').dataset.frames"))
+            check(frames2 > frames1, "코인·컨페티 캔버스가 rAF로 계속 프레임 렌더링", {"before": frames1, "after": frames2})
+            check(p1.evaluate("""() => {
+                const c = document.getElementById('fxCanvas');
+                const g = c.getContext('2d');
+                if (!c.width || !c.height) return false;
+                const d = g.getImageData(0, 0, c.width, c.height).data;
+                for (let i = 3; i < d.length; i += 4) { if (d[i] > 0) return true; }
+                return false;
+            }"""), "캔버스에 실제 코인·컨페티 픽셀이 그려짐")
+            # 오버레이가 열려 있는 동안(자동 닫힘 3.2초 전) 스크린샷 후 즉시 탭/클릭 닫기
+            p1.evaluate("window.scrollTo(0, 0)")
+            p1.screenshot(path=str(SHOTS / "05_jackpot.png"))
+            p1.click("#jackpotOverlay .jackpot-card")
+            p1.wait_for_function("() => document.getElementById('jackpotOverlay').classList.contains('hidden')", timeout=2000)
+            check(p1.evaluate("!document.getElementById('cabinet').classList.contains('is-jackpot') && !document.getElementById('machine').classList.contains('is-jackpot')"),
+                  "탭/클릭 즉시 잭팟 오버레이 닫힘 · is-jackpot 상태 해제")
+            check(p1.evaluate("document.getElementById('fxCanvas').dataset.active") == "0", "닫힘 즉시 캔버스 파티클 정지(data-active=0)")
+            check(p1.evaluate("""() => {
+                const c = document.getElementById('fxCanvas');
+                const g = c.getContext('2d');
+                if (!c.width || !c.height) return false;
+                const d = g.getImageData(0, 0, c.width, c.height).data;
+                for (let i = 3; i < d.length; i += 4) { if (d[i] > 0) return false; }
+                return true;
+            }"""), "캔버스가 완전히 비워져 잔상 없음")
             check(p1.inner_text("#sym3").strip() == "수", "3번 슬롯 '수' → 「김철수」 완성")
             check(p1.inner_text("#myTokens").strip() == "10,110", "잭팟: 115-5+10,000 = 10,110")
             check("+10,000" in p1.inner_text(".pcard.me"), "내 카드에 +10,000 델타 배지")
@@ -520,27 +593,31 @@ def main():
             check("잭팟" in feed and "10,000" in feed, "활동 피드에 잭팟 기록")
             wait_action_mode(p1, "spin", True)
             check(p1.locator("#btnAction").bounding_box() == box_idle or boxes_close(p1.locator("#btnAction").bounding_box(), box_idle), "결과 후에도 버튼이 원래 자리·크기 그대로")
-            p1.evaluate("window.scrollTo(0, 0)")
-            p1.wait_for_timeout(500)
-            p1.screenshot(path=str(SHOTS / "05_jackpot.png"))
             PREVIEW.parent.mkdir(parents=True, exist_ok=True)
             # 미리보기에서는 메모리 모드 안내를 잠시 숨기고 게임 화면만 담습니다(안내 표시 자체는 위에서 이미 확인).
             p1.evaluate("document.getElementById('storageNotice').classList.add('hidden')")
             p1.evaluate("document.fonts.ready.then(() => true)")
-            p1.wait_for_timeout(120)
+            p1.wait_for_timeout(60)
             p1.screenshot(path=str(PREVIEW))
             check(PREVIEW.exists() and PREVIEW.stat().st_size > 20000, "모바일 미리보기 스크린샷 저장: downloads/tiger-slot-preview.png")
+            p1.screenshot(path=str(SHOTS / "05b_jackpot_after_dismiss.png"))
 
-            # --- 다른 기기(이영희) 동기화 확인
-            ctx2 = new_mobile_ctx()
-            ctx2.add_init_script("localStorage.setItem('tigerSlotClientId','c2'); localStorage.setItem('tigerSlotName','이영희');")
-            p2 = ctx2.new_page()
-            p2.goto(f"{BASE}/?room={room}", wait_until="domcontentloaded")
-            p2.wait_for_selector("#tutorialModal:not(.hidden)", timeout=6000)
-            p2.click("#tutClose")
-            p2.wait_for_selector("#viewGame:not(.hidden)")
-            p2.wait_for_function("() => document.getElementById('myTokens').textContent.trim() === '80'")
-            check(True, "다른 기기(이영희): 튜토리얼 1회 표시 후 내 토큰 80 반영")
+            # --- 다른 기기(이영희): 방 전체 잭팟 폭발 경고 배너 + 캐비닛 골드 펄스
+            p2.wait_for_selector("#rivalJackpotAlert:not(.hidden)", timeout=8000)
+            alert_txt = p2.inner_text("#rivalJackpotAlert")
+            check("🚨" in alert_txt and "김철수" in alert_txt and "잭팟 폭발!!" in alert_txt and "+10,000 🐯" in alert_txt,
+                  "다른 플레이어 화면: 실시간 '🚨 김철수 잭팟 폭발!! +10,000 🐯' 경고 배너", alert_txt)
+            check(p2.evaluate("getComputedStyle(document.getElementById('rivalJackpotAlert')).position === 'fixed'"),
+                  "상대 잭팟 경고 배너가 화면 상단에 고정(fixed) 표시")
+            check(p2.evaluate("document.getElementById('cabinet').classList.contains('is-rival-jackpot')"),
+                  "다른 플레이어 화면 캐비닛도 골드 펄스(is-rival-jackpot) 활성")
+            check(p2.evaluate("document.getElementById('jackpotOverlay').classList.contains('hidden')"),
+                  "다른 사람의 잭팟에는 내 롤링 오버레이가 뜨지 않음")
+            p2.screenshot(path=str(SHOTS / "05c_rival_jackpot_alert.png"))
+            p2.wait_for_function("() => document.getElementById('rivalJackpotAlert').classList.contains('hidden')", timeout=6000)
+            check(not p2.evaluate("document.getElementById('cabinet').classList.contains('is-rival-jackpot')"),
+                  "상대 잭팟 경고·캐비닛 골드 펄스가 3.2초 후 자동 해제")
+            p2.wait_for_function("() => document.querySelector('.pcard[data-seat=\"0\"]').textContent.includes('10,110')", timeout=5000)
             kim_card = p2.text_content('.pcard[data-seat="0"]')
             check("10,110" in kim_card, "다른 기기에서도 김철수 10,110 🐯 실시간 반영", kim_card)
             ctx2.close()
@@ -668,13 +745,25 @@ def main():
             check(click_action_when_center(pd, 2, "철"), "데스크톱: 2번 릴 '철' 타이밍 클릭")
             wait_action_mode(pd, "wait3", False)
             pd.wait_for_function("() => document.getElementById('resultBanner').textContent.includes('잭팟')", timeout=8000)
+            jackpot_t0 = time.time()
+            pd.wait_for_selector("#jackpotOverlay:not(.hidden)", timeout=3000)
+            check(pd.inner_text("#jpName").strip() == "김철수", "데스크톱: 잭팟 오버레이·플레이어 이름 표시")
             # 스핀 후 재렌더로 메모리 모드 안내가 다시 보이므로 미리보기용으로 한 번 더 숨깁니다(표시 여부는 위에서 확인 완료).
             pd.evaluate("document.getElementById('storageNotice').classList.add('hidden')")
-            pd.wait_for_timeout(500)
+            pd.wait_for_timeout(650)
             pd.screenshot(path=str(SHOTS / "13_desktop.png"))
             DESKTOP_PREVIEW.parent.mkdir(parents=True, exist_ok=True)
             pd.screenshot(path=str(DESKTOP_PREVIEW))
             check(DESKTOP_PREVIEW.exists() and DESKTOP_PREVIEW.stat().st_size > 20000, "데스크톱 미리보기 스크린샷 저장: downloads/tiger-slot-preview-desktop.png")
+            pd.wait_for_function("() => document.getElementById('jpAmount').textContent.trim() === '+10,000 🐯'", timeout=2500)
+            check(True, "롤링 카운트 +0 → +10,000 🐯 도달 (약 1.4초)")
+            # ---- 자동 닫힘: 클릭 없이 약 3.2초 뒤 오버레이·is-jackpot·캔버스가 스스로 정리
+            pd.wait_for_function("() => document.getElementById('jackpotOverlay').classList.contains('hidden')", timeout=6000)
+            auto_elapsed = time.time() - jackpot_t0
+            check(2.4 <= auto_elapsed <= 5.0, f"잭팟 오버레이가 클릭 없이 약 3.2초 후 자동 닫힘 (측정 {auto_elapsed:.2f}s)", auto_elapsed)
+            check(pd.evaluate("!document.getElementById('cabinet').classList.contains('is-jackpot') && !document.getElementById('machine').classList.contains('is-jackpot')"),
+                  "자동 닫힘 후 is-jackpot 상태 해제")
+            check(pd.evaluate("document.getElementById('fxCanvas').dataset.active") == "0", "자동 닫힘 후 캔버스 파티클 정지(data-active=0)")
             ctxd.close()
 
             # ======================================================= C3. 30,000 🐯 달성 즉시 우승 모달
@@ -731,10 +820,12 @@ def main():
             man = http_json("/manifest.webmanifest")
             check(man.get("name", "").startswith("🐯 TIGER SLOT") and len(man.get("icons", [])) == 3, "매니페스트 이름·아이콘 3종")
             sw_txt = urllib.request.urlopen(BASE + "/sw.js", timeout=5).read().decode("utf-8")
-            check("const VERSION = 'v6'" in sw_txt and "tiger-slot-' + VERSION" in sw_txt, "서비스워커 캐시 버전 v6")
+            check("const VERSION = 'v7'" in sw_txt and "tiger-slot-' + VERSION" in sw_txt, "서비스워커 캐시 버전 v7")
             html_txt = urllib.request.urlopen(BASE + "/", timeout=5).read().decode("utf-8")
             check("requestAnimationFrame(drumFrame)" in html_txt and "translate3d(0, " in html_txt, "배포본 index.html에 rAF 연속 드럼 스트립 코드 포함")
             check("REEL1_STEP_MS = 580, REEL2_STEP_MS = 400, REEL3_STEP_MS = 85" in html_txt, "배포본 index.html 속도 상수 580/400/85")
+            check("@keyframes jackpotShake" in html_txt and "AudioContext" in html_txt and "fxCanvas" in html_txt and "rivalJackpotAlert" in html_txt and "navigator.vibrate([80, 40, 120, 40, 200])" in html_txt,
+                  "배포본 index.html에 잭팟 셰이크·Web Audio·코인 캔버스·상대 경고·진동 코드 포함")
             ctx4 = new_mobile_ctx()
             p4 = ctx4.new_page()
             p4.goto(f"{BASE}/?room=pwa_check", wait_until="domcontentloaded")
