@@ -54,7 +54,7 @@
       --font-arcade: "Chakra Petch", "Pretendard Variable", Pretendard, "Noto Sans KR", sans-serif;
 
       --reel-h: 116px;
-      --reel-pitch: 74px;
+      --reel-pitch: 56px; /* 드럼 글자 셀 한 칸 높이(px) — rAF 연속 회전 스트립의 피치 */
       --radius: 18px;
       --safe-b: env(safe-area-inset-bottom, 0px);
     }
@@ -254,7 +254,7 @@
       .game-grid { max-width: 560px; margin: 0 auto; }
     }
     @media (min-width: 1080px) {
-      :root { --reel-h: 150px; --reel-pitch: 96px; }
+      :root { --reel-h: 150px; --reel-pitch: 72px; }
       #app { max-width: 1240px; padding-left: 20px; padding-right: 20px; }
       .hdr { margin: 0 -20px 16px; padding: 12px 20px; }
       body {
@@ -449,7 +449,7 @@
 
     .reel-symbol {
       position: absolute; inset: 0; z-index: 3; display: flex; align-items: center; justify-content: center;
-      font-family: var(--font-ui); font-size: calc(var(--reel-h) * .46); font-weight: 800; letter-spacing: -0.02em; line-height: 1;
+      font-family: var(--font-ui); font-size: calc(var(--reel-pitch) * .88); font-weight: 800; letter-spacing: -0.02em; line-height: 1;
       color: #F5F8FF; text-shadow: 0 2px 0 rgba(0, 0, 0, .6), 0 0 1px rgba(255, 255, 255, .3);
       transform: translateY(-2%);
     }
@@ -466,18 +466,25 @@
     .reel.spinning .reel-peek { opacity: 0; }
     .reel.spinning .reel-symbol { visibility: hidden; }
 
+    /* 연속 드럼 스트립: rAF 루프가 translate3d(0, y, 0)로 매 프레임 부드럽게 굴립니다. */
     .reel-strip {
       display: none; position: absolute; left: 0; right: 0; top: 50%; margin-top: calc(var(--reel-pitch) / -2);
       flex-direction: column; will-change: transform; z-index: 2;
+      backface-visibility: hidden; -webkit-backface-visibility: hidden;
     }
-    .reel.spinning .reel-strip { display: flex; }
-    /* 1·2번 릴: JS 스텝퍼가 한 글자씩 또박또박 넘김(500ms / 240ms) — 선명하게 읽고 고를 수 있게 */
-    .reel.spinning.stepping .reel-strip { animation: none; filter: none; }
-    /* 3번 릴: 멈출 수 없는 빠른 랜덤 릴(글자당 ~80ms) — 블러 + 고속 롤링 */
-    .reel.spinning.fast .reel-strip { animation: roll var(--roll-dur, .3s) linear infinite; filter: blur(.6px) brightness(1.08); }
+    .reel.spinning .reel-strip, .reel.settling .reel-strip { display: flex; }
+    /* 1번 릴(글자당 580ms): 느리고 또렷하게 — 모션 블러 없음 */
+    .reel.spinning.stepping .reel-strip { filter: none; }
+    /* 2번 릴(글자당 400ms): 살짝 더 빠르게 — 옅은 세로 블러 */
+    #reel2.spinning .reel-strip { filter: blur(.35px) brightness(1.05); }
+    /* 3번 릴(글자당 85ms): 멈출 수 없는 고속 랜덤 — 빠른 스트릭 블러 */
+    .reel.spinning.fast .reel-strip { filter: blur(1.35px) brightness(1.1); }
+    /* 정지 스냅: 오버슈트 후 안착하는 동안 드럼 스트립을 유지하고 기존 심볼은 숨김 */
+    .reel.settling .reel-symbol { opacity: 0; }
+    .reel.settling .reel-peek { opacity: 0; }
     .reel-strip .sym {
       height: var(--reel-pitch); flex: 0 0 var(--reel-pitch); display: flex; align-items: center; justify-content: center;
-      font-family: var(--font-ui); font-size: calc(var(--reel-h) * .46); font-weight: 800; letter-spacing: -0.02em; line-height: 1;
+      font-family: var(--font-ui); font-size: calc(var(--reel-pitch) * .88); font-weight: 800; letter-spacing: -0.02em; line-height: 1;
       color: #EAF0FF; text-shadow: 0 2px 0 rgba(0, 0, 0, .6);
     }
 
@@ -891,7 +898,6 @@
 
     /* ============================================================ keyframes */
     @keyframes symPop { 0% { transform: scale(1.42) translateY(-14px) translateY(-2%); opacity: .15; filter: brightness(2.2); } 55% { transform: scale(.95) translateY(-2%); opacity: 1; filter: brightness(1.4); } 100% { transform: scale(1) translateY(-2%); filter: brightness(1); } }
-    @keyframes roll { from { transform: translateY(0); } to { transform: translateY(-33.3333%); } }
     @keyframes energyPulse {
       0%, 100% { border-color: rgba(160, 107, 255, .65); box-shadow: 0 0 0 1px rgba(160, 107, 255, .3), 0 0 18px rgba(139, 92, 255, .28), inset 0 0 24px rgba(139, 92, 255, .16), 0 4px 12px rgba(0, 0, 0, .6); }
       50% { border-color: rgba(255, 92, 119, .82); box-shadow: 0 0 0 1px rgba(255, 46, 84, .4), 0 0 26px rgba(255, 46, 84, .36), inset 0 0 26px rgba(160, 107, 255, .26), 0 4px 12px rgba(0, 0, 0, .6); }
@@ -1135,9 +1141,9 @@
     };
     const START_TOKENS = 100, SPIN_COST = 2, STEAL_AMOUNT = 20, JACKPOT_AMOUNT = 10000, MAX_PLAYERS = 5;
     const POLL_MS = 1500;
-    /* 릴 회전 속도 — 1번(느림)으로 1번째 글자, 2번(빠름)으로 2번째 글자를 타이밍으로 고르고, 3번은 랜덤 */
-    const REEL1_STEP_MS = 500, REEL2_STEP_MS = 240, REEL3_STEP_MS = 80;
-    const REEL_STEP_MOVE_RATIO = 0.62; // 한 글자 넘어가는 드럼 전환 시간 = 스텝 간격의 62%
+    /* 릴 회전 속도 — 1번(느림, 글자당 580ms)·2번(빠름, 글자당 400ms)을 타이밍으로 고르고, 3번은 랜덤 고속(85ms) */
+    const REEL1_STEP_MS = 580, REEL2_STEP_MS = 400, REEL3_STEP_MS = 85;
+    const REEL_SETTLE_MS = 200; // 정지 스냅(오버슈트 + 스프링 안착) 시간
 
     function load(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } }
     function save(k, v) { try { localStorage.setItem(k, v); } catch (e) { /* ignore */ } }
@@ -1261,6 +1267,8 @@
       confirmFn: null,
       toastTimer: null,
       leverTimer: null,
+      drumRaf: null,
+      drumLastT: 0,
     };
 
     function serverNow() { return Date.now() + S.clockOffset; }
@@ -1513,11 +1521,28 @@
       return arr;
     }
     function reelStepMs(k) { return k === 1 ? REEL1_STEP_MS : k === 2 ? REEL2_STEP_MS : REEL3_STEP_MS; }
+    const DRUM_COPIES = 5; // 끊김 없는 루프를 위한 스트립 반복 횟수(셀 인덱스 0..5n-1)
     function reelStripHtml(arr) {
-      const seq = arr.concat(arr, arr);
-      return seq.map(function (s) { return '<span class="sym">' + esc(s) + '</span>'; }).join('');
+      let html = '';
+      for (let c = 0; c < DRUM_COPIES; c++) {
+        for (let i = 0; i < arr.length; i++) html += '<span class="sym">' + esc(arr[i]) + '</span>';
+      }
+      return html;
     }
-    /** 회전 중인 1·2번 릴 중앙에 지금 놓인 글자 — STOP을 누르는 순간 서버로 보내 고정합니다. */
+    function mod(a, n) { return ((a % n) + n) % n; }
+    function drumNow() { return (window.performance && window.performance.now) ? window.performance.now() : Date.now(); }
+    function reelPitch(k) {
+      const reel = $('reel' + k);
+      const v = reel ? parseFloat(getComputedStyle(reel).getPropertyValue('--reel-pitch')) : NaN;
+      return (v && v > 0) ? v : 56;
+    }
+    /** 스트립 세로 이동값(px): s가 커지면 드럼이 위→아래로 굴러갑니다. */
+    function drumTranslate(st, s) { return s - 2 * st.n * st.pitch; }
+    function applyDrumOffset(st, s) {
+      st.s = s;
+      if (st.stripEl) st.stripEl.style.transform = 'translate3d(0, ' + drumTranslate(st, s).toFixed(2) + 'px, 0)';
+    }
+    /** 회전 중인 릴 중앙(페이라인)에 지금 놓인 글자 — STOP을 누르는 순간 서버로 보내 고정합니다. */
     function currentReelChar(k) {
       const st = S.reelAnim[k];
       if (st && st.cur != null) return st.cur;
@@ -1525,19 +1550,75 @@
       return symEl ? symEl.textContent.trim() : '';
     }
     function stopReelSpin(k) {
-      const st = S.reelAnim[k];
-      if (st) {
-        if (st.timer) clearInterval(st.timer);
-        if (st.snapTimer) clearTimeout(st.snapTimer);
-        delete S.reelAnim[k];
-      }
+      delete S.reelAnim[k];
+      const reel = $('reel' + k);
+      if (reel) reel.classList.remove('settling');
       const strip = $('strip' + k);
       if (strip) {
-        strip.style.transition = 'none';
+        strip.style.transition = '';
         strip.style.transform = '';
-        strip.style.animationDuration = '';
         strip.style.filter = '';
       }
+    }
+    function ensureDrumLoop() {
+      if (S.drumRaf != null) return;
+      S.drumLastT = drumNow();
+      S.drumRaf = requestAnimationFrame(drumFrame);
+    }
+    /** 단일 rAF 루프: 회전 중인 모든 릴의 연속 스트립 이동과 정지 스냅을 매 프레임 갱신합니다. */
+    function drumFrame(now) {
+      S.drumRaf = null;
+      const dt = Math.max(0, Math.min(0.1, (now - S.drumLastT) / 1000));
+      S.drumLastT = now;
+      Object.keys(S.reelAnim).forEach(function (k) {
+        const st = S.reelAnim[k];
+        if (!st) return;
+        if (st.mode === 'spin') {
+          let s = st.s + st.speed * dt;
+          if (s >= st.cycleH) s -= st.cycleH * Math.floor(s / st.cycleH);
+          applyDrumOffset(st, s);
+          // 지금 중앙 페이라인에 가장 가까운 글자
+          const jCenter = Math.round(2 * st.n - s / st.pitch);
+          const cur = st.arr[mod(jCenter, st.n)];
+          if (cur !== st.cur) {
+            st.cur = cur;
+            if (st.reelEl) st.reelEl.dataset.center = cur;
+          }
+        } else if (st.mode === 'settle') {
+          const stl = st.settle;
+          const u = Math.max(0, Math.min(1, (now - stl.t0) / REEL_SETTLE_MS));
+          let s;
+          if (u < stl.phaseA) {
+            const a = u / stl.phaseA;
+            s = stl.from + (stl.over - stl.from) * (1 - Math.pow(1 - a, 3));
+          } else {
+            const b = (u - stl.phaseA) / (1 - stl.phaseA);
+            s = stl.over + (stl.to - stl.over) * (1 - Math.pow(1 - b, 2));
+          }
+          applyDrumOffset(st, s);
+          if (u >= 1) {
+            applyDrumOffset(st, stl.to);
+            delete S.reelAnim[k];
+            const symEl = $('sym' + k);
+            if (st.reelEl) {
+              st.reelEl.classList.remove('settling');
+              st.reelEl.dataset.center = st.target;
+            }
+            if (symEl) {
+              symEl.textContent = st.target;
+              symEl.classList.remove('pop');
+              void symEl.offsetWidth;
+              symEl.classList.add('pop');
+            }
+          }
+        }
+      });
+      let more = false;
+      Object.keys(S.reelAnim).forEach(function (k) {
+        const st = S.reelAnim[k];
+        if (st && (st.mode === 'spin' || st.mode === 'settle')) more = true;
+      });
+      if (more) S.drumRaf = requestAnimationFrame(drumFrame);
     }
     function startReelSpin(k, room) {
       stopReelSpin(k);
@@ -1546,44 +1627,44 @@
       const arr = stripSymbols(k, room);
       const n = arr.length;
       const stepMs = reelStepMs(k);
+      const pitch = reelPitch(k);
+      const cycleH = n * pitch;
       reel.dataset.stepMs = String(stepMs);
-      if (k === 3) {
-        // 3번 슬롯: 멈출 수 없는 고속 랜덤 릴 — CSS 롤링(글자당 ~80ms)
-        strip.innerHTML = reelStripHtml(arr);
-        strip.style.animationDuration = ((n * stepMs) / 1000).toFixed(3) + 's';
-        S.reelAnim[k] = { arr: arr, cur: null, stepMs: stepMs, timer: null, snapTimer: null };
-        return;
-      }
-      // 1·2번 슬롯: 한 글자씩 또박또박 넘기는 드럼 스텝퍼 — 중앙 글자를 정확히 추적합니다.
+      reel.dataset.drum = 'raf';
+      reel.dataset.pitch = String(pitch);
       strip.innerHTML = reelStripHtml(arr);
-      const moveMs = Math.round(stepMs * REEL_STEP_MOVE_RATIO);
-      let pos = n; // 3중 복사본의 가운데 시작 위치
-      strip.style.transition = 'none';
-      strip.style.transform = 'translateY(calc(var(--reel-pitch) * ' + (-pos) + '))';
-      void strip.offsetWidth;
-      strip.style.transition = 'transform ' + moveMs + 'ms cubic-bezier(.22,.75,.28,1)';
-      const st = { arr: arr, cur: arr[0], pos: pos, stepMs: stepMs, timer: null, snapTimer: null };
+      const st = {
+        k: k, arr: arr, n: n, pitch: pitch, cycleH: cycleH, stepMs: stepMs,
+        speed: pitch * 1000 / stepMs, // px/sec = 글자당 stepMs
+        s: 0, cur: arr[0], mode: 'spin', target: null, settle: null,
+        reelEl: reel, stripEl: strip,
+      };
       S.reelAnim[k] = st;
       reel.dataset.center = st.cur;
-      st.timer = setInterval(function () {
-        if (S.reelAnim[k] !== st) return;
-        st.pos += 1;
-        const wrap = st.pos >= 2 * n;
-        strip.style.transform = 'translateY(calc(var(--reel-pitch) * ' + (-st.pos) + '))';
-        st.cur = arr[st.pos % n];
-        reel.dataset.center = st.cur;
-        if (wrap) {
-          // 같은 글자가 반복되는 세 번째 복사본에 들어왔으므로, 전환이 끝난 뒤 보이지 않게 가운데로 되감습니다.
-          st.snapTimer = setTimeout(function () {
-            if (S.reelAnim[k] !== st) return;
-            st.pos -= n;
-            strip.style.transition = 'none';
-            strip.style.transform = 'translateY(calc(var(--reel-pitch) * ' + (-st.pos) + '))';
-            void strip.offsetWidth;
-            strip.style.transition = 'transform ' + moveMs + 'ms cubic-bezier(.22,.75,.28,1)';
-          }, moveMs + 25);
-        }
-      }, stepMs);
+      applyDrumOffset(st, 0);
+      ensureDrumLoop();
+    }
+    /** 정지 스냅: 현재 위치에서 목표 글자 셀까지 가장 가까운 거리로 굴러가 오버슈트 후 안착합니다. */
+    function startReelSettle(k, st, symbol) {
+      const reel = $('reel' + k);
+      const n = st.n, pitch = st.pitch;
+      const jC = 2 * n - st.s / pitch; // 연속 중앙 셀 인덱스
+      let idx = st.arr.indexOf(symbol);
+      if (idx < 0) idx = 0;
+      const jt = idx + Math.round((jC - idx) / n) * n; // 가장 가까운 같은 글자 셀
+      const dist = (jC - jt) * pitch; // 부호 있는 px: +면 드럼이 아래로 더 굴러감
+      const overPx = dist === 0 ? 4 : Math.sign(dist) * Math.min(9, Math.max(2.5, Math.abs(dist) * 0.12));
+      st.mode = 'settle';
+      st.target = symbol;
+      st.settle = {
+        t0: drumNow(),
+        phaseA: 0.6,
+        from: st.s,
+        to: st.s + dist,
+        over: st.s + dist + overPx,
+      };
+      if (reel) reel.classList.add('settling');
+      ensureDrumLoop();
     }
     function setReel(k, mode, symbol, room) {
       const reel = $('reel' + k), symEl = $('sym' + k);
@@ -1591,6 +1672,8 @@
       const key = mode + '|' + (symbol || '');
       if (S.reelUi[k] === key) return;
       S.reelUi[k] = key;
+      const prev = S.reelAnim[k];
+      const canSettle = !!(prev && prev.mode === 'spin');
       reel.classList.toggle('spinning', mode === 'spinning');
       reel.classList.toggle('stopped', mode === 'stopped');
       reel.classList.toggle('idle', mode === 'idle');
@@ -1603,6 +1686,19 @@
         startReelSpin(k, room);
         return;
       }
+      if (mode === 'stopped' && canSettle) {
+        // 회전 중이던 드럼을 목표 글자로 기계적으로 스냅(오버슈트 + 스프링 안착)
+        reel.dataset.center = symbol;
+        symEl.textContent = symbol; // 안착 중에는 opacity 0으로 숨겨 두고, 스냅이 끝나면 pop 애니메이션으로 드러냄
+        symEl.classList.remove('pop');
+        let idx = arr.indexOf(symbol);
+        if (idx < 0) idx = n - 1;
+        if (peekUp) peekUp.textContent = arr[(idx - 1 + n) % n] || (k === 3 ? '💎' : '?');
+        if (peekDown) peekDown.textContent = arr[(idx + 1) % n] || (k === 3 ? '🍒' : '?');
+        startReelSettle(k, prev, symbol);
+        return;
+      }
+      reel.classList.remove('settling');
       stopReelSpin(k);
       if (mode === 'stopped') {
         symEl.textContent = symbol;

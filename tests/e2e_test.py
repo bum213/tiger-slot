@@ -93,7 +93,9 @@ def wait_action_mode(page, mode, enabled=True, timeout=8000):
 
 def click_action_when_center(page, reel_k, target, timeout=6000):
     """릴의 중앙 글자가 target 이 되는 순간 같은 프레임(rAF)에서 중앙 액션 버튼을 클릭합니다.
-    STOP 시점의 중앙 글자를 서버로 보내는 실제 타이밍 선택 경로를 그대로 탑니다."""
+    STOP 시점의 중앙 글자를 서버로 보내는 실제 타이밍 선택 경로를 그대로 탑니다.
+    클릭 직후부터 스트립 transform/클래스 변화를 window.__settleLog 에 기록해
+    정지 스냅(오버슈트 + 스프링 안착)을 검증할 수 있게 합니다."""
     return page.evaluate(
         """([reelK, target, timeout]) => new Promise((resolve) => {
             const reel = document.getElementById('reel' + reelK);
@@ -101,6 +103,24 @@ def click_action_when_center(page, reel_k, target, timeout=6000):
             const tick = () => {
               const btn = document.getElementById('btnAction');
               if (reel && reel.dataset.center === target && btn && !btn.disabled && btn.dataset.mode === ('stop' + reelK)) {
+                const strip = document.getElementById('strip' + reelK);
+                const log = [];
+                const tClick = performance.now();
+                window.__settleLog = log;
+                window.__settleReel = reelK;
+                const rec = () => {
+                  const tr = strip ? strip.style.transform : '';
+                  const m = /translate3d\(\s*0(?:px)?\s*,\s*(-?[\d.]+)px/.exec(tr || '');
+                  log.push({
+                    t: performance.now() - tClick,
+                    v: m ? parseFloat(m[1]) : null,
+                    spinning: reel.classList.contains('spinning'),
+                    settling: reel.classList.contains('settling'),
+                    stopped: reel.classList.contains('stopped'),
+                  });
+                  if (performance.now() - tClick < 700) requestAnimationFrame(rec);
+                };
+                requestAnimationFrame(rec);
                 btn.click();
                 return resolve(true);
               }
@@ -111,6 +131,110 @@ def click_action_when_center(page, reel_k, target, timeout=6000):
         })""",
         [reel_k, target, timeout],
     )
+
+
+def sample_strip_transforms(page, reel_k, duration_ms=240):
+    """회전 중인 reel_k 스트립의 style.transform 을 rAF 마다 샘플링해 반환합니다."""
+    return page.evaluate(
+        """([reelK, durationMs]) => new Promise((resolve) => {
+            const strip = document.getElementById('strip' + reelK);
+            const vals = [];
+            const t0 = performance.now();
+            const loop = () => {
+                const tr = strip ? strip.style.transform : '';
+                const m = /translate3d\(\s*0(?:px)?\s*,\s*(-?[\d.]+)px/.exec(tr || '');
+                vals.push({ t: performance.now() - t0, tr: tr, v: m ? parseFloat(m[1]) : null });
+                if (performance.now() - t0 < durationMs) requestAnimationFrame(loop);
+                else resolve(vals);
+            };
+            requestAnimationFrame(loop);
+        })""",
+        [reel_k, duration_ms],
+    )
+
+
+def wait_settle_log(page, min_t=690, timeout=3000):
+    page.wait_for_function(
+        "(minT) => { const l = window.__settleLog; return !!(l && l.length > 0 && l[l.length - 1].t >= minT); }",
+        arg=min_t,
+        timeout=timeout,
+    )
+    return page.evaluate("window.__settleLog")
+
+
+def analyze_settle(log, pitch):
+    """클릭 후 정지 스냅 기록 분석: 연속 이동 → settling(오버슈트) → 정확한 셀 정렬 안착."""
+    vals = [x["v"] for x in log if x["v"] is not None]
+    if len(vals) < 4:
+        return {"ok": False, "reason": "too few samples", "n": len(vals)}
+    final = vals[-1]
+    saw_settling = any(x["settling"] for x in log)
+    end_entry = log[-1]
+    ended = (not end_entry["settling"]) and end_entry["stopped"]
+    over = None
+    reversed_ok = False
+    first_settle_idx = next((i for i, x in enumerate(log) if x["settling"] and x["v"] is not None), None)
+    if first_settle_idx is not None:
+        settle_vals = [x["v"] for x in log[first_settle_idx:] if x["v"] is not None]
+        if len(settle_vals) >= 3:
+            # settling 첫 구간의 진행 방향
+            d1 = 0
+            for a, b in zip(settle_vals, settle_vals[1:]):
+                if abs(b - a) > 0.05:
+                    d1 = 1 if b > a else -1
+                    break
+            if d1 == 0:
+                d1 = 1
+            # 목표 셀(final)을 지나치는 오버슈트 정도(px)
+            past = [d1 * (v - final) for v in settle_vals]
+            over = max(past)
+            ip = past.index(over)
+            # 오버슈트 뒤 목표 셀로 되돌아와 안착했는지
+            reversed_ok = any(abs(v - final) < 0.05 for v in settle_vals[ip + 1:]) or abs(settle_vals[-1] - final) < 0.05
+    travel_vals = [x["v"] for x in log if x["spinning"] and x["v"] is not None]
+    distinct = len(set(round(v, 2) for v in list(vals)))
+    aligned = abs(final / pitch - round(final / pitch)) < 0.02
+    ok = bool(saw_settling and ended and aligned and over is not None and over >= 1.5 and reversed_ok and distinct >= 3)
+    return {
+        "ok": ok, "distinct": distinct, "saw_settling": saw_settling, "ended": ended,
+        "aligned": aligned, "overshoot_px": None if over is None else round(over, 2),
+        "reversed": reversed_ok, "final": round(final, 2), "spin_frames": len(travel_vals),
+    }
+
+
+def analyze_reel3_log(log, pitch):
+    """3번 릴: 빠른 연속 회전 → 서버 지정 글자로 settling(오버슈트) 후 정확한 셀에 안착."""
+    spin_vals = [x["v"] for x in log if x["spinning"] and x["v"] is not None]
+    distinct_spin = len(set(round(v, 2) for v in spin_vals))
+    saw_settling = any(x["settling"] for x in log)
+    end_entry = log[-1]
+    final = end_entry["v"]
+    ended = (not end_entry["settling"]) and end_entry["stopped"]
+    aligned = final is not None and abs(final / pitch - round(final / pitch)) < 0.02
+    over = None
+    reversed_ok = False
+    idx = next((i for i, x in enumerate(log) if x["settling"] and x["v"] is not None), None)
+    if idx is not None and final is not None:
+        settle_vals = [x["v"] for x in log[idx:] if x["v"] is not None]
+        if len(settle_vals) >= 3:
+            d1 = 0
+            for a, b in zip(settle_vals, settle_vals[1:]):
+                if abs(b - a) > 0.05:
+                    d1 = 1 if b > a else -1
+                    break
+            if d1 == 0:
+                d1 = 1
+            past = [d1 * (v - final) for v in settle_vals]
+            over = max(past)
+            ip = past.index(over)
+            reversed_ok = any(abs(v - final) < 0.05 for v in settle_vals[ip + 1:]) or abs(settle_vals[-1] - final) < 0.05
+    ok = bool(distinct_spin >= 8 and saw_settling and ended and aligned and over is not None and over >= 0.5 and reversed_ok)
+    return {
+        "ok": ok, "spin_unique": distinct_spin, "saw_settling": saw_settling, "ended": ended,
+        "aligned": aligned, "overshoot_px": None if over is None else round(over, 2),
+        "reversed": reversed_ok,
+        "final": None if final is None else round(final, 2), "center": end_entry.get("center"),
+    }
 
 
 def measure_reel_interval(page, reel_k, timeout_ms=5000):
@@ -264,31 +388,59 @@ def main():
             check(True, "SPIN 클릭 → -2 토큰 (100→98)")
             check(p1.get_attribute("#btnAction", "data-mode") == "stop1", "같은 버튼이 같은 자리에서 STOP 1 모드로 전환 (data-mode=stop1)")
             check("STOP 1" in p1.inner_text("#btnAction") and "고정" in p1.inner_text("#btnAction"), "STOP 1 라벨·'지금 중앙 글자로 고정!' 안내")
-            check(p1.is_visible("#reel1.spinning") and p1.is_visible("#reel1.stepping"), "1번 슬롯 회전 중 (JS 스텝퍼)")
+            check(p1.is_visible("#reel1.spinning") and p1.is_visible("#reel1.stepping"), "1번 슬롯 회전 중 (연속 드럼 rAF)")
             check(not p1.is_visible("#reel2.spinning") and not p1.is_visible("#reel3.spinning"), "2·3번 슬롯은 아직 회전 전")
-            check(p1.evaluate("document.getElementById('reel1').dataset.stepMs") == "500", "1번 릴 속도 = 500ms/글자 (느림)")
-            check(p1.evaluate("document.getElementById('reel2').dataset.stepMs") == "240", "2번 릴 속도 = 240ms/글자 (빠름)")
-            check(p1.evaluate("document.getElementById('reel3').dataset.stepMs") == "80", "3번 릴 속도 = 80ms/글자 (랜덤 고속)")
+            check(p1.evaluate("document.getElementById('reel1').dataset.stepMs") == "580", "1번 릴 속도 = 580ms/글자 (느림·읽기 편함)")
+            check(p1.evaluate("document.getElementById('reel2').dataset.stepMs") == "400", "2번 릴 속도 = 400ms/글자 (1번보다 빠르지만 여유)")
+            check(p1.evaluate("document.getElementById('reel3').dataset.stepMs") == "85", "3번 릴 속도 = 85ms/글자 (랜덤 고속)")
+            check(p1.evaluate("document.getElementById('reel1').dataset.drum") == "raf", "1번 릴 드럼 = rAF 연속 회전 스트립")
+            pitch1 = float(p1.evaluate("document.getElementById('reel1').dataset.pitch"))
+            check(48 <= pitch1 <= 56, "드럼 글자 셀 높이 48–56px 범위 (측정 " + f"{pitch1:.0f}px)", pitch1)
             box_stop1 = p1.locator("#btnAction").bounding_box()
             check(boxes_close(box_idle, box_stop1), "STOP 1 모드에서도 버튼 위치·크기 동일 (같은 자리)", {"idle": box_idle, "stop1": box_stop1})
 
-            # 실제 글자 전환 간격 측정 — 1번 릴 ≈ 500ms
-            iv1 = measure_reel_interval(p1, 1, timeout_ms=5000)
-            check(iv1 is not None and 340 <= iv1 <= 700, "1번 릴 실제 글자 전환 간격 ≈ 500ms (측정 " + (f"{iv1:.0f}" if iv1 else "timeout") + "ms)", iv1)
+            # 연속 드럼 검증: 회전 중 스트립이 매 프레임 translate3d 로 연속 이동 (이산 글자 스왑 아님)
+            motion1 = sample_strip_transforms(p1, 1, 240)
+            vals1 = [m["v"] for m in motion1 if m["v"] is not None]
+            tr_ok = len(motion1) >= 4 and all(str(m["tr"]).startswith("translate3d(") for m in motion1)
+            uniq1 = len(set(round(v, 2) for v in vals1))
+            down1 = sum(1 for a, b in zip(vals1, vals1[1:]) if b > a)
+            check(tr_ok and uniq1 >= 5 and down1 >= max(1, int(len(vals1) * 0.8)),
+                  "1번 릴 스트립이 매 프레임 translate3d(0, y, 0)로 연속 글라이드",
+                  {"frames": len(vals1), "unique": uniq1, "down_steps": down1})
+
+            # 실제 글자 전환 간격 측정 — 1번 릴 ≈ 580ms
+            iv1 = measure_reel_interval(p1, 1, timeout_ms=6000)
+            check(iv1 is not None and 460 <= iv1 <= 720, "1번 릴 실제 글자 전환 간격 ≈ 580ms (측정 " + (f"{iv1:.0f}" if iv1 else "timeout") + "ms)", iv1)
             picked1 = click_action_when_center(p1, 1, "이")
             check(picked1, "1번 릴 중앙에 '이'가 온 순간 같은 버튼 클릭 → char='이' 전송")
             wait_action_mode(p1, "stop2", True)
             check(p1.inner_text("#sym1").strip() == "이", "STOP 1 → 보낸 글자 '이'가 1번 슬롯에 그대로 고정", p1.inner_text("#sym1"))
             check(not p1.is_visible("#reel1.spinning") and p1.is_visible("#reel1.stopped"), "1번 슬롯 정지")
+            log1 = wait_settle_log(p1)
+            s1 = analyze_settle(log1, pitch1)
+            check(s1["ok"], "STOP 1 → 중앙 글자에 오버슈트 후 스프링 안착(200ms)해 정확한 셀에 정렬", s1)
+            check(not p1.evaluate("document.getElementById('reel1').classList.contains('settling')"), "STOP 1 안착 완료 후 settling 클래스 해제")
+            check(p1.evaluate("document.getElementById('reel1').dataset.center") == "이", "안착 후 중앙 고정 글자 dataset.center = '이'")
+            check(p1.evaluate("getComputedStyle(document.getElementById('sym1')).opacity") == "1", "안착 후 최종 글자 심볼 표시")
+            check(p1.evaluate("getComputedStyle(document.getElementById('strip1')).display") == "none", "안착 후 드럼 스트립 숨김")
             check(p1.get_attribute("#btnAction", "data-mode") == "stop2" and "STOP 2" in p1.inner_text("#btnAction"), "같은 버튼이 STOP 2 모드로 전환")
-            check(p1.is_visible("#reel2.spinning") and p1.is_visible("#reel2.stepping"), "2번 슬롯 회전 중 (빠른 스텝퍼)")
+            check(p1.is_visible("#reel2.spinning") and p1.is_visible("#reel2.stepping"), "2번 슬롯 회전 중 (연속 드럼 rAF)")
             box_stop2 = p1.locator("#btnAction").bounding_box()
             check(boxes_close(box_idle, box_stop2), "STOP 2 모드에서도 버튼 위치·크기 동일 (같은 자리)", {"idle": box_idle, "stop2": box_stop2})
 
-            # 실제 글자 전환 간격 측정 — 2번 릴 ≈ 240ms (1번보다 빠름)
-            iv2 = measure_reel_interval(p1, 2, timeout_ms=3500)
-            check(iv2 is not None and 150 <= iv2 <= 400, "2번 릴 실제 글자 전환 간격 ≈ 240ms (측정 " + (f"{iv2:.0f}" if iv2 else "timeout") + "ms)", iv2)
-            check(iv1 is not None and iv2 is not None and iv2 < iv1 * 0.7, "2번 릴이 1번 릴보다 확실히 빠름 (240ms < 500ms)", {"reel1": iv1, "reel2": iv2})
+            motion2 = sample_strip_transforms(p1, 2, 220)
+            vals2 = [m["v"] for m in motion2 if m["v"] is not None]
+            uniq2 = len(set(round(v, 2) for v in vals2))
+            down2 = sum(1 for a, b in zip(vals2, vals2[1:]) if b > a)
+            check(all(str(m["tr"]).startswith("translate3d(") for m in motion2) and uniq2 >= 5 and down2 >= max(1, int(len(vals2) * 0.8)),
+                  "2번 릴 스트립도 매 프레임 translate3d로 연속 글라이드",
+                  {"frames": len(vals2), "unique": uniq2, "down_steps": down2})
+
+            # 실제 글자 전환 간격 측정 — 2번 릴 ≈ 400ms (1번보다 빠르지만 여유)
+            iv2 = measure_reel_interval(p1, 2, timeout_ms=4500)
+            check(iv2 is not None and 300 <= iv2 <= 520, "2번 릴 실제 글자 전환 간격 ≈ 400ms (측정 " + (f"{iv2:.0f}" if iv2 else "timeout") + "ms)", iv2)
+            check(iv1 is not None and iv2 is not None and iv2 < iv1 * 0.85, "2번 릴이 1번 릴보다 확실히 빠름 (400ms < 580ms)", {"reel1": iv1, "reel2": iv2})
             picked2 = click_action_when_center(p1, 2, "영")
             check(picked2, "2번 릴 중앙에 '영'이 온 순간 같은 버튼 클릭 → char='영' 전송")
             wait_action_mode(p1, "wait3", False)
@@ -296,11 +448,40 @@ def main():
             box_wait3 = p1.locator("#btnAction").bounding_box()
             check(boxes_close(box_idle, box_wait3), "3번 랜덤 대기 중에도 버튼 위치·크기 동일 (같은 자리)", {"idle": box_idle, "wait3": box_wait3})
             check(p1.inner_text("#sym2").strip() == "영", "STOP 2 → 보낸 글자 '영'이 2번 슬롯에 그대로 고정", p1.inner_text("#sym2"))
-            check(p1.is_visible("#reel3.spinning") and p1.is_visible("#reel3.fast"), "3번 슬롯 고속 랜덤 회전 중")
+            pitch2 = float(p1.evaluate("document.getElementById('reel2').dataset.pitch"))
+            log2 = wait_settle_log(p1)
+            s2 = analyze_settle(log2, pitch2)
+            check(s2["ok"], "STOP 2 → 중앙 글자에 오버슈트 후 스프링 안착(200ms)해 정확한 셀에 정렬", s2)
+            check(p1.is_visible("#reel3.spinning") and p1.is_visible("#reel3.fast"), "3번 슬롯 고속 랜덤 회전 중 (연속 드럼 rAF)")
+            check(p1.evaluate("document.getElementById('reel3').dataset.drum") == "raf", "3번 릴도 rAF 연속 드럼 회전")
+
+            # 3번 릴 기록 시작: 빠른 연속 회전 → 서버 지정 글자로 오버슈트 스프링 안착 검증
+            p1.evaluate("""(k) => {
+                const reel = document.getElementById('reel' + k);
+                const strip = document.getElementById('strip' + k);
+                const log = [];
+                const t0 = performance.now();
+                window.__r3log = log;
+                const rec = () => {
+                  const tr = strip ? strip.style.transform : '';
+                  const m = /translate3d\(\s*0(?:px)?\s*,\s*(-?[\d.]+)px/.exec(tr || '');
+                  log.push({ t: performance.now() - t0, v: m ? parseFloat(m[1]) : null,
+                    spinning: reel.classList.contains('spinning'), settling: reel.classList.contains('settling'),
+                    stopped: reel.classList.contains('stopped'), center: reel.dataset.center });
+                  if (performance.now() - t0 < 2200) requestAnimationFrame(rec);
+                };
+                requestAnimationFrame(rec);
+            }""", 3)
             check("이영" in p1.inner_text("#resultBanner") and "강탈 찬스" in p1.inner_text("#resultBanner"), "타이밍 선택 「이영」 → 2매치 텐션 배너")
             check(p1.locator("#btnStop3").count() == 0, "3번 슬롯은 STOP 버튼 없음(랜덤)")
             p1.wait_for_function("() => document.getElementById('resultBanner').textContent.includes('뺏기')", timeout=8000)
             check(p1.inner_text("#sym3").strip() == "희", "3번 슬롯 자동 정지 → '희' (약 1초 후)")
+            p1.wait_for_function("() => { const l = window.__r3log; return !!(l && l.length > 0 && l[l.length - 1].t >= 2180); }", timeout=4000)
+            r3log = p1.evaluate("window.__r3log")
+            pitch3 = float(p1.evaluate("document.getElementById('reel3').dataset.pitch"))
+            r3 = analyze_reel3_log(r3log, pitch3)
+            check(r3["ok"], "3번 릴: 연속 고속 회전 → 서버 지정 '희'로 오버슈트 스프링 안착", r3)
+            check(p1.evaluate("document.getElementById('reel3').dataset.center") == "희" and not p1.evaluate("document.getElementById('reel3').classList.contains('settling')"), "3번 릴 안착 완료, 중앙 고정 글자 dataset.center = '희'")
             check(p1.inner_text("#myTokens").strip() == "118", "뺏기: 내 토큰 98-2+20 = 118")
             check("이영희에게서 +20" in p1.inner_text("#resultBanner"), "결과 배너: 이영희에게서 +20 뺏기")
             wait_action_mode(p1, "spin", True)
@@ -500,6 +681,11 @@ def main():
                 check(st == 200, f"{path} → 200", st)
             man = http_json("/manifest.webmanifest")
             check(man.get("name", "").startswith("🐯 TIGER SLOT") and len(man.get("icons", [])) == 3, "매니페스트 이름·아이콘 3종")
+            sw_txt = urllib.request.urlopen(BASE + "/sw.js", timeout=5).read().decode("utf-8")
+            check("const VERSION = 'v5'" in sw_txt and "tiger-slot-' + VERSION" in sw_txt, "서비스워커 캐시 버전 v5")
+            html_txt = urllib.request.urlopen(BASE + "/", timeout=5).read().decode("utf-8")
+            check("requestAnimationFrame(drumFrame)" in html_txt and "translate3d(0, " in html_txt, "배포본 index.html에 rAF 연속 드럼 스트립 코드 포함")
+            check("REEL1_STEP_MS = 580, REEL2_STEP_MS = 400, REEL3_STEP_MS = 85" in html_txt, "배포본 index.html 속도 상수 580/400/85")
             ctx4 = new_mobile_ctx()
             p4 = ctx4.new_page()
             p4.goto(f"{BASE}/?room=pwa_check", wait_until="domcontentloaded")
