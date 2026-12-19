@@ -27,6 +27,7 @@ NODE = os.environ.get("NODE_BIN", "node")
 SHOTS = ROOT / "tests" / "tmp" / "shots"
 SHOTS.mkdir(parents=True, exist_ok=True)
 PREVIEW = WORKSPACE / "downloads" / "tiger-slot-preview.png"
+DESKTOP_PREVIEW = WORKSPACE / "downloads" / "tiger-slot-preview-desktop.png"
 
 PASS = 0
 FAIL = 0
@@ -239,6 +240,7 @@ def main():
             PREVIEW.parent.mkdir(parents=True, exist_ok=True)
             # 미리보기에서는 메모리 모드 안내를 잠시 숨기고 게임 화면만 담습니다(안내 표시 자체는 위에서 이미 확인).
             p1.evaluate("document.getElementById('storageNotice').classList.add('hidden')")
+            p1.evaluate("document.fonts.ready.then(() => true)")
             p1.wait_for_timeout(120)
             p1.screenshot(path=str(PREVIEW))
             check(PREVIEW.exists() and PREVIEW.stat().st_size > 20000, "모바일 미리보기 스크린샷 저장: downloads/tiger-slot-preview.png")
@@ -358,11 +360,31 @@ def main():
             pd.wait_for_selector("#viewGame:not(.hidden)")
             pd.wait_for_function("() => document.querySelectorAll('#cards .pcard').length === 5")
             pd.evaluate("document.getElementById('storageNotice').classList.add('hidden')")
+            pd.evaluate("document.fonts.ready.then(() => true)")
             pd.wait_for_timeout(250)
             mbox = pd.locator("#machine").bounding_box()
             cbox = pd.locator("#cards").bounding_box()
-            check(mbox and cbox and cbox["x"] > mbox["x"] + 300, "데스크톱: 슬롯 머신(좌) + 리더보드(우) 2단 배치", {"machine": mbox, "cards": cbox})
+            fbox = pd.locator("#feed").bounding_box()
+            mcenter = (mbox["x"] + mbox["width"] / 2) if mbox else -1
+            check(bool(mbox) and abs(mcenter - 640) < 48, "데스크톱: 슬롯 머신이 메인 스테이지 정중앙 배치", {"machine": mbox, "center_x": mcenter})
+            check(bool(mbox and cbox and fbox) and cbox["x"] < mbox["x"] and fbox["x"] > mbox["x"] + mbox["width"],
+                  "데스크톱: 리더보드(좌) · 머신(중앙) · 라이브 피드(우) 3단 배치", {"cards": cbox, "machine": mbox, "feed": fbox})
+
+            # 데스크톱 미리보기: 잭팟 한 번 연출한 뒤 저장
+            t_queue([0.0, 0.1, 0.0, 0.01])
+            pd.click("#btnSpin")
+            pd.wait_for_function("() => !document.getElementById('btnStop1').disabled")
+            pd.click("#btnStop1")
+            pd.wait_for_function("() => !document.getElementById('btnStop2').disabled")
+            pd.click("#btnStop2")
+            pd.wait_for_function("() => document.getElementById('resultBanner').textContent.includes('잭팟')", timeout=8000)
+            # 스핀 후 재렌더로 메모리 모드 안내가 다시 보이므로 미리보기용으로 한 번 더 숨깁니다(표시 여부는 위에서 확인 완료).
+            pd.evaluate("document.getElementById('storageNotice').classList.add('hidden')")
+            pd.wait_for_timeout(500)
             pd.screenshot(path=str(SHOTS / "13_desktop.png"))
+            DESKTOP_PREVIEW.parent.mkdir(parents=True, exist_ok=True)
+            pd.screenshot(path=str(DESKTOP_PREVIEW))
+            check(DESKTOP_PREVIEW.exists() and DESKTOP_PREVIEW.stat().st_size > 20000, "데스크톱 미리보기 스크린샷 저장: downloads/tiger-slot-preview-desktop.png")
             ctxd.close()
 
             # ======================================================= D. PWA 파일

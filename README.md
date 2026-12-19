@@ -1,4 +1,4 @@
-# 🐯 TIGER SLOT CASINO
+# 🐯 TIGER SLOT
 
 5명이 실시간으로 즐기는 **3글자 이름 슬롯 머신** 웹/PWA 대시보드 게임입니다.
 정적 페이지(`index.html`) + Vercel 서버리스 함수(`api/game.js`) 하나로 동작하며, 저장소는 **Upstash Redis (Vercel KV)** 또는(환경변수가 없을 때) **프로세스 메모리**를 씁니다.
@@ -57,6 +57,10 @@
 
 ## 🖥️ 화면 구성
 
+- **디자인**: 밝고 깔끔한 모던 아케이드 대시보드(배경 `#F6F8FB`, 화이트 카드 + `#E5E8EB` 보더, 타이거 오렌지 `#FF6B2C` = SPIN/브랜드, 블루 `#3182F6` = STOP/액션, 에메랄드 `#10B981` = 획득, 코랄 레드 `#EF4444` = 뺏기/게임 오버). 폰트는 **Pretendard Variable**(jsDelivr CDN)을 불러오고 시스템 산세리프로 폴백합니다.
+- **레이아웃 — 슬롯 머신이 화면 정중앙(히어로)**:
+  - 모바일(390×844): 컴팩트 헤더 → **5인 플레이어 스트립**(이름 3글자·토큰·상태를 한 줄 5칸으로) → **중앙 3릴 슬롯 머신**(화이트/바이올렛 틴트 타일, `1번 · STOP` / `2번 · STOP` / `🔒 RANDOM`, `SPIN (-2)` + `STOP 1` + `STOP 2` 컨트롤 데크) → 하단 컴팩트 **LIVE FEED**(한 줄 항목).
+  - 데스크톱(≥1080px): **리더보드(좌) · 슬롯 머신(중앙) · 라이브 피드(우)** 3단 배치로 머신이 메인 스테이지 정중앙에 옵니다.
 - **헤더**: `🐯 TIGER SLOT`, 방 코드 칩(누르면 초대 링크 복사), `?` 튜토리얼, 🔊 Web Audio 사운드 토글(외부 오디오 파일 없이 합성: 스핀 틱·STOP 클랙·코인 뺏기·잭팟 팡파레·게임 오버·우승음).
 - **대기실**: 5자리 좌석 카드, READY 진행 바, READY 토글, `🧪 테스트용 봇 채우기 (1인 테스트)`, 초대 링크 복사 / 새 방 만들기 / 나가기.
 - **게임**:
@@ -135,8 +139,8 @@ node tests/api_test.js
 # 2-1) Redis(Upstash REST) 모드 경로 테스트 — 가짜 REST 서버로 EVAL CAS·TTL·재시도 확인
 node tests/redis_mode_test.js
 
-# 3) 실제 서버 + Playwright 종단 간 테스트 (모바일 5인 흐름 + 1인 봇 흐름 + PWA)
-#    → downloads/tiger-slot-preview.png 미리보기 스크린샷도 저장
+# 3) 실제 서버 + Playwright 종단 간 테스트 (모바일 5인 흐름 + 1인 봇 흐름 + 데스크톱 레이아웃 + PWA)
+#    → downloads/tiger-slot-preview.png · downloads/tiger-slot-preview-desktop.png 미리보기 스크린샷도 저장
 python3 tests/e2e_test.py
 ```
 
@@ -147,7 +151,7 @@ python3 tests/e2e_test.py
 - `tests/prob_test.js`: `pickReel3` 조건부 확률(잭팟 5% / 같은 앞2글자 타인 25% / 남의 이름 35% / 무일치 시 잭팟·뺏기 0), 2번 슬롯 짝 완성 확률, `min(20, 토큰)` 뺏기, 게임 오버·우승 판정.
 - `tests/api_test.js`: 입장/이름 검증/중복/만원, READY 5인 시작, SPIN -2, STOP 단계 검증, `too_early`, 잭팟 +10,000, 뺏기 ±20, 미스, 게임 오버, 우승·ended, reset·재경기, `fill_bots`(이름·자동 READY·1인 우승·내 게임 오버 시 봇 1위 종료), leave, 40초 자동 진행.
 - `tests/redis_mode_test.js`: 가짜 Upstash REST 서버로 Redis 경로 확인 — 키 형식, EVAL CAS·TTL 86400, CAS 충돌 재시도, `UPSTASH_*`/`KV_*` 환경변수 모두 인식, 없는 방 GET 은 쓰기 없음, 인증 실패 시 502.
-- `tests/e2e_test.py`: 실제 브라우저(모바일 390×844) 5인 입장→READY→튜토리얼 자동 표시→SPIN/STOP1/STOP2→3번 슬롯 자동 정지→뺏기→잭팟→다른 기기 동기화→게임 오버/우승 모달→새 게임 리셋, 1인 봇 채우기 전체 흐름, PWA 파일·서비스워커, 콘솔 오류 없음.
+- `tests/e2e_test.py`: 실제 브라우저(모바일 390×844) 5인 입장→READY→튜토리얼 자동 표시→SPIN/STOP1/STOP2→3번 슬롯 자동 정지→뺏기→잭팟→다른 기기 동기화→게임 오버/우승 모달→새 게임 리셋, 1인 봇 채우기 전체 흐름, 데스크톱 1280×900에서 슬롯 머신 중앙·리더보드(좌)·피드(우) 3단 배치 확인, PWA 파일·서비스워커, 콘솔 오류 없음.
 
 ---
 

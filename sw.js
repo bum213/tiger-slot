@@ -1,9 +1,9 @@
-/* 🐯 TIGER SLOT CASINO — Service Worker (PWA)
+/* 🐯 TIGER SLOT — Service Worker (PWA)
  * - 화면(document) 요청: 네트워크 우선, 실패 시 캐시된 셸로 폴백
  * - 아이콘·매니페스트: 캐시 우선 + 백그라운드 갱신
  * - /api/*: 절대 가로채거나 캐시하지 않음 (항상 실시간 서버 응답)
  */
-const VERSION = 'v1';
+const VERSION = 'v2';
 const CACHE = 'tiger-slot-' + VERSION;
 const CORE = [
   '/',
