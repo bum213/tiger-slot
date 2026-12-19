@@ -14,9 +14,10 @@ const crypto = require('crypto');
 /* ------------------------------------------------------------------ 규칙 상수 */
 const MAX_PLAYERS = 5;
 const START_TOKENS = 100;      // 시작 타이거토큰
-const SPIN_COST = 2;           // SPIN 1회 소모
+const SPIN_COST = 5;           // SPIN 1회 소모
 const STEAL_AMOUNT = 20;       // 남의 이름 완성 시 뺏는 토큰
 const JACKPOT_AMOUNT = 10000;  // 본인 이름 완성 시 대박 잭팟
+const WIN_TOKENS = 30000;      // 이 토큰에 도달하는 즉시 최종 우승(게임 종료)
 const ROOM_TTL_SEC = 60 * 60 * 24;   // 방 문서 보관 24시간
 const LOG_MAX = 80;                  // 활동 피드 보관 개수
 const SPIN_TIMEOUT_MS = 40000;       // STOP을 누르지 않으면 서버가 자동 진행
@@ -28,9 +29,9 @@ const BOT_POOL = ['김철수', '이영희', '박민수', '최지우', '정다은
 
 /* 확률 설계(서버 결정) */
 const P_PAIR_COMPLETE = 0.40;    // 2번 슬롯: 1번 슬롯과 짝이 되는 글자를 우선 선택할 확률(연출 비중)
-const P_OWN_JACKPOT = 0.05;      // 내 이름 1·2글자 일치 → 3번 슬롯 = 내 3번째 글자 (잭팟 +10,000)
+const P_OWN_JACKPOT = 0.10;      // 내 이름 1·2글자 일치 → 3번 슬롯 = 내 3번째 글자 (잭팟 +10,000)
 const P_OWN_OTHER = 0.25;        // 내 이름 1·2글자 일치 → 3번 슬롯 = 같은 1·2글자를 쓰는 다른 사람의 3번째 글자 (뺏기)
-const P_OTHER_STEAL = 0.35;      // 남의 이름 1·2글자 일치 → 3번 슬롯 = 그 사람의 3번째 글자 (뺏기)
+const P_OTHER_STEAL = 0.50;      // 남의 이름 1·2글자 일치 → 3번 슬롯 = 그 사람의 3번째 글자 (뺏기)
 const P_RANDOM_CHAR_MISS = 0.50; // 1·2글자 무일치 → 3번 슬롯이 아무 3번째 글자일 확률(나머지는 미스 심볼)
 
 /* ------------------------------------------------------------------ 오류·응답 */
@@ -289,8 +290,8 @@ function pickReel2(players, r1) {
 
 /**
  * 3번 슬롯(멈출 수 없는 랜덤):
- *  - 1·2번이 내 이름 앞 2글자와 일치: 5% 내 3번째 글자(잭팟), 25% 같은 앞 2글자인 다른 사람 3번째 글자(뺏기), 나머지 미스
- *  - 1·2번이 다른 사람 이름 앞 2글자와 일치: 35% 그 사람 3번째 글자(뺏기), 65% 미스
+ *  - 1·2번이 내 이름 앞 2글자와 일치: 10% 내 3번째 글자(잭팟), 25% 같은 앞 2글자인 다른 사람 3번째 글자(뺏기), 나머지 미스
+ *  - 1·2번이 다른 사람 이름 앞 2글자와 일치: 50% 그 사람 3번째 글자(뺏기), 50% 미스
  *  - 아무와도 일치하지 않음: 미스 심볼 또는 아무 3번째 글자(매치 없음)
  */
 function pickReel3(players, spinner, r1, r2) {
@@ -344,9 +345,27 @@ function beginGame(room, now, ctx) {
   if (ctx) ctx.result = Object.assign(ctx.result || {}, { started: true, gameNo: room.gameNo });
 }
 
-/** 토큰 2개 미만(스핀 진행 중이 아닌) 플레이어는 게임 오버, 생존자가 1명이면 우승 종료 */
+/**
+ * - 누군가 WIN_TOKENS(30,000) 이상에 도달하면 즉시 그 플레이어가 우승하며 게임 종료
+ * - 토큰이 SPIN_COST(5)개 미만(스핀 진행 중이 아닌) 플레이어는 게임 오버, 생존자가 1명이면 우승 종료
+ */
 function settle(room, now) {
   if (room.phase !== 'playing') return;
+  // 30,000 🐯 달성 즉시 우승 (사람·봇 모두 동일)
+  const achievers = room.players
+    .filter((p) => p.status === 'playing' && p.tokens >= WIN_TOKENS)
+    .sort((a, b) => (b.tokens - a.tokens) || (a.seat - b.seat));
+  if (achievers.length) {
+    const w = achievers[0];
+    w.status = 'winner';
+    room.phase = 'ended';
+    room.endedAt = now;
+    room.winner = w.name;
+    room.winnerSeat = w.seat;
+    room.winnerIsBot = !!w.isBot;
+    addLog(room, 'winner', `🏆 ${w.name} 30,000 🐯 달성! 최종 우승!`, { seat: w.seat, amount: w.tokens });
+    return;
+  }
   for (const p of room.players) {
     if (p.status === 'playing' && p.tokens < SPIN_COST && !(p.spin && !p.spin.done)) {
       p.status = 'gameover';
@@ -753,7 +772,7 @@ async function handler(req, res) {
 module.exports = handler;
 /* 단위 테스트용 내부 함수 노출 (Vercel은 handler만 호출합니다.) */
 module.exports.__internals = {
-  MAX_PLAYERS, START_TOKENS, SPIN_COST, STEAL_AMOUNT, JACKPOT_AMOUNT,
+  MAX_PLAYERS, START_TOKENS, SPIN_COST, STEAL_AMOUNT, JACKPOT_AMOUNT, WIN_TOKENS,
   MISS_SYMBOLS, BOT_POOL, P_PAIR_COMPLETE, P_OWN_JACKPOT, P_OWN_OTHER, P_OTHER_STEAL,
   pickReel1, pickReel2, pickReel3, pickTimedChar, singleChar, normalizeName, sanitizeRoom, freshRoom,
   beginGame, settle, resolveSpin, autoAdvance, dispatch, publicRoom, youOf,

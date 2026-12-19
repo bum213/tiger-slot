@@ -527,6 +527,12 @@
     .banner.steal { color: #FFD9E0; background: rgba(255, 46, 84, .15); border-color: rgba(255, 46, 84, .55); }
     .banner.miss { color: var(--muted); }
     .banner.bad { color: #FF9AAF; background: rgba(255, 46, 84, .10); border-color: rgba(255, 46, 84, .32); }
+    .banner.win {
+      color: #261700; font-weight: 800; letter-spacing: 0;
+      background: linear-gradient(90deg, #FFD36B 0%, #FFB800 50%, #FFD36B 100%);
+      border-color: #FFE9B0; box-shadow: 0 0 28px rgba(255, 184, 0, .5), 0 6px 18px rgba(255, 184, 0, .28);
+      text-shadow: 0 1px 0 rgba(255, 255, 255, .45);
+    }
 
     /* ---- 경사형 컨트롤 데크 + 3D 아케이드 버튼 ---- */
     .deck { position: relative; margin-top: 12px; perspective: 760px; }
@@ -815,7 +821,7 @@
       box-shadow: 0 30px 80px rgba(0, 0, 0, .72), inset 0 1px 0 rgba(255, 255, 255, .1);
       animation: cardPop .28s cubic-bezier(.2, 1.35, .4, 1);
     }
-    .tut-top { text-align: center; font-size: 18px; font-weight: 800; letter-spacing: -0.02em; color: #F3F6FF; }
+    .tut-top { text-align: center; font-size: 20px; line-height: 1.35; font-weight: 800; letter-spacing: -0.02em; color: #F3F6FF; }
     .tut-visual { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin: 14px 0 14px; }
     .tv-reel {
       border-radius: 14px; padding: 10px 4px 7px; text-align: center;
@@ -827,9 +833,9 @@
     .tv-reel.lock { background: linear-gradient(180deg, #2E2258 0%, #1B1438 52%, #100C24 100%); border-color: rgba(160, 107, 255, .55); box-shadow: inset 0 10px 12px -6px rgba(0, 0, 0, .8), inset 0 -10px 12px -6px rgba(0, 0, 0, .8), 0 0 18px rgba(139, 92, 255, .25); }
     .tv-reel.lock span { color: var(--violet-2); text-shadow: 0 0 14px rgba(139, 92, 255, .7); }
     .tv-reel.lock em { color: var(--violet-2); background: rgba(139, 92, 255, .18); }
-    .tut-list { list-style: none; margin: 0 0 14px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-    .tut-list li { display: flex; gap: 8px; align-items: flex-start; padding: 8px 10px; border-radius: 12px; background: rgba(255, 255, 255, .035); border: 1px solid rgba(255, 255, 255, .08); font-size: 13px; line-height: 1.45; color: #B9C5E2; }
-    .tut-list li .ti { font-size: 17px; line-height: 1.15; flex-shrink: 0; }
+    .tut-list { list-style: none; margin: 0 0 16px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+    .tut-list li { display: flex; gap: 10px; align-items: center; padding: 12px 14px; border-radius: 14px; background: rgba(255, 255, 255, .045); border: 1px solid rgba(255, 255, 255, .10); font-size: 16px; line-height: 1.55; font-weight: 600; color: #C9D4EC; letter-spacing: -0.01em; }
+    .tut-list li .ti { font-size: 22px; line-height: 1.1; flex-shrink: 0; }
     .tut-list li b { color: #F2F6FF; font-weight: 800; }
     .tut-list li.gold { border-color: rgba(255, 184, 0, .42); background: rgba(255, 184, 0, .08); }
     .tut-list li.gold b { color: var(--amber-2); }
@@ -1042,12 +1048,12 @@
               </div>
             </div>
 
-            <div id="resultBanner" class="banner" role="status" aria-live="polite">SPIN을 눌러 시작! (-2 🐯)</div>
+            <div id="resultBanner" class="banner" role="status" aria-live="polite">SPIN을 눌러 시작! (-5 🐯)</div>
 
             <div class="deck">
               <div class="deck-surface">
                 <div class="controls">
-                  <button id="btnAction" type="button" class="btn action-btn mode-spin" data-mode="spin" aria-label="SPIN — 2 타이거토큰 사용해 시작"><span class="ab-main">SPIN</span><small class="ab-sub">-2 🐯</small></button>
+                  <button id="btnAction" type="button" class="btn action-btn mode-spin" data-mode="spin" aria-label="SPIN — 5 타이거토큰 사용해 시작"><span class="ab-main">SPIN</span><small class="ab-sub">-5 🐯</small></button>
                 </div>
               </div>
             </div>
@@ -1089,12 +1095,11 @@
         <div class="tv-reel lock"><span>🔒</span><em>RANDOM</em></div>
       </div>
       <ul class="tut-list">
-        <li><span class="ti">🎁</span><div><b>시작</b> · 5명 READY → 각자 <b>100 🐯</b> 지급</div></li>
-        <li><span class="ti">🎰</span><div><b>비용</b> · SPIN 1회 <b>-2 🐯</b></div></li>
-        <li><span class="ti">🛑</span><div><b>조작</b> · 1번(느림)·2번(빠름) <b>STOP 선택</b> / 3번 <b>🔒 랜덤</b></div></li>
-        <li class="gold"><span class="ti">👑</span><div><b>내 이름 완성</b> · <b>+10,000 🐯</b> 대박 잭팟!</div></li>
-        <li class="red"><span class="ti">😈</span><div><b>남의 이름 완성</b> · 그 사람에게서 <b>20 🐯</b> 뺏기!</div></li>
-        <li class="over"><span class="ti">💀</span><div><b>종료</b> · <b>0 🐯</b> 되면 <b>GAME OVER</b> (최후 1인 승리)</div></li>
+        <li><span class="ti">🎁</span><div><b>시작</b> · 각자 <b>100 🐯</b> · 1회 <b>-5 🐯</b></div></li>
+        <li><span class="ti">🛑</span><div><b>조작</b> · 1·2번 <b>STOP</b> · 3번 <b>랜덤</b></div></li>
+        <li class="gold"><span class="ti">👑</span><div><b>내 이름</b> · <b>+10,000 🐯</b></div></li>
+        <li class="red"><span class="ti">😈</span><div><b>남의 이름</b> · <b>20 🐯</b> 뺏기</div></li>
+        <li class="over"><span class="ti">💀</span><div><b>종료</b> · <b>3만 🐯</b> 우승 · <b>0 🐯</b> 탈락</div></li>
       </ul>
       <button id="tutClose" class="btn gold big wide">🎰 시작하기</button>
     </div>
@@ -1139,7 +1144,7 @@
       sound: 'tigerSlotSound',
       tut: 'tigerSlotTutorial:',
     };
-    const START_TOKENS = 100, SPIN_COST = 2, STEAL_AMOUNT = 20, JACKPOT_AMOUNT = 10000, MAX_PLAYERS = 5;
+    const START_TOKENS = 100, SPIN_COST = 5, STEAL_AMOUNT = 20, JACKPOT_AMOUNT = 10000, WIN_TOKENS = 30000, MAX_PLAYERS = 5;
     const POLL_MS = 1500;
     /* 릴 회전 속도 — 1번(느림, 글자당 580ms)·2번(빠름, 글자당 400ms)을 타이밍으로 고르고, 3번은 랜덤 고속(85ms) */
     const REEL1_STEP_MS = 580, REEL2_STEP_MS = 400, REEL3_STEP_MS = 85;
@@ -1722,9 +1727,9 @@
     function bannerInfo(room, you) {
       const spin = you && you.spin;
       if (room.phase === 'lobby') return { cls: 'none', text: '5명 모두 READY하면 시작!' };
-      if (room.phase === 'ended') return { cls: 'none', text: '🏁 게임 종료!' };
+      if (room.phase === 'ended') return { cls: room.winner ? 'win' : 'none', text: room.winner ? '🏆 ' + room.winner + ' 최종 우승!' : '🏁 게임 종료!' };
       if (you.status === 'gameover') return { cls: 'bad', text: '💀 GAME OVER — 다음 게임을 기다려 주세요' };
-      if (!spin) return { cls: 'none', text: 'SPIN을 눌러 시작! (-2 🐯)' };
+      if (!spin) return { cls: 'none', text: 'SPIN을 눌러 시작! (-5 🐯)' };
       if (!spin.done) {
         if (spin.step === 1) return { cls: 'spin', text: '🛑 1번(느림) — 타이밍 맞춰 STOP!' };
         if (spin.step === 2) return { cls: 'spin', text: '🛑 2번(빠름) — 타이밍 맞춰 STOP!' };
@@ -1793,7 +1798,7 @@
         ov.innerHTML = '💀 GAME OVER<small>토큰 0개 — 다음 게임에서 다시!</small>';
       } else if (you.status === 'winner') {
         ov.className = 'reel-overlay win';
-        ov.innerHTML = '🏆 WINNER!<small>' + fmt(you.tokens) + ' 🐯 최종 우승!</small>';
+        ov.innerHTML = '🏆 WINNER!<small>' + fmt(you.tokens) + ' 🐯' + (you.tokens >= WIN_TOKENS ? ' · 30,000 달성!' : ' 최종 우승!') + '</small>';
       } else if (room.phase === 'ended') {
         ov.className = 'reel-overlay';
         ov.innerHTML = '🏁 END<small>게임이 끝났어요</small>';
@@ -1830,8 +1835,8 @@
         actionMode = 'spin';
         const canSpin = room.phase === 'playing' && you.status === 'playing' && you.tokens >= SPIN_COST && !S.busy;
         actionDisabled = !canSpin;
-        actionMain = 'SPIN'; actionSub = '-2 🐯';
-        actionAria = 'SPIN — 2 타이거토큰 사용해 시작';
+        actionMain = 'SPIN'; actionSub = '-5 🐯';
+        actionAria = 'SPIN — 5 타이거토큰 사용해 시작';
       }
       if (actionDisabled && wasActionFocused) S.keepActionFocus = true;
       btnAction.className = 'btn action-btn mode-' + actionMode;
@@ -1911,14 +1916,19 @@
       const winner = room.players.find(function (p) { return p.seat === room.winnerSeat; });
       const iWon = !!(you && room.winnerSeat === you.seat && you.status === 'winner');
       if (room.winner && winner) {
+        const goalWin = winner.tokens >= WIN_TOKENS;
         $('endedIcon').textContent = iWon ? '🏆' : (winner.isBot ? '🤖' : '🏆');
-        $('endedTitle').textContent = iWon ? '🏆 최종 우승!!' : (winner.isBot ? '게임 종료 — 봇 1위' : '게임 종료');
+        if (iWon) $('endedTitle').textContent = goalWin ? '🏆 30,000 🐯 달성 우승!!' : '🏆 최종 우승!!';
+        else if (goalWin) $('endedTitle').textContent = winner.isBot ? '🤖 봇 30,000 🐯 달성 우승' : '🏆 30,000 🐯 달성 우승!';
+        else $('endedTitle').textContent = winner.isBot ? '게임 종료 — 봇 1위' : '게임 종료';
         const cs = chars3(winner.name).map(function (c) { return '<span>' + esc(c) + '</span>'; }).join('');
         let sub = '';
-        if (you && you.status === 'gameover') sub = '<span class="ew-sub">💀 내 토큰이 0개가 되어 게임 오버!</span>';
-        else if (you && you.status === 'winner') sub = '<span class="ew-sub">🎉 상금 ' + fmt(winner.tokens) + ' 타이거토큰을 차지했어요!</span>';
+        if (iWon && goalWin) sub = '<span class="ew-sub">🎉 30,000 🐯 돌파! 최종 우승을 차지했어요!</span>';
+        else if (iWon) sub = '<span class="ew-sub">🎉 상금 ' + fmt(winner.tokens) + ' 타이거토큰을 차지했어요!</span>';
+        else if (goalWin) sub = '<span class="ew-sub">' + (winner.isBot ? '🤖 봇이 ' : '🎯 ') + '30,000 🐯를 먼저 달성해 우승했어요!</span>';
+        else if (you && you.status === 'gameover') sub = '<span class="ew-sub">💀 내 토큰이 0개가 되어 게임 오버!</span>';
         else if (winner.isBot) sub = '<span class="ew-sub">남은 봇 중 가장 많은 토큰을 가진 플레이어가 1위예요.</span>';
-        $('endedWinner').innerHTML = (winner.isBot ? '🤖 ' : '👑 ') + '최종 우승: <span class="ew-name">' + cs + '</span> <span class="ew-tok">' + fmt(winner.tokens) + ' 🐯</span>' + sub;
+        $('endedWinner').innerHTML = (winner.isBot ? '🤖 ' : (goalWin ? '🏆 ' : '👑 ')) + (goalWin ? '30,000 달성 우승: ' : '최종 우승: ') + '<span class="ew-name">' + cs + '</span> <span class="ew-tok">' + fmt(winner.tokens) + ' 🐯</span>' + sub;
       } else {
         $('endedIcon').textContent = '🏁';
         $('endedTitle').textContent = '게임 종료';
@@ -1927,7 +1937,7 @@
       $('endedStats').innerHTML = sorted.map(function (p, i) {
         const medal = ['🥇', '🥈', '🥉'][i] || String(i + 1);
         const isMe = you && p.seat === you.seat;
-        const st = p.status === 'winner' ? 'WINNER' : (p.status === 'gameover' ? '💀 게임 오버' : '');
+        const st = p.status === 'winner' ? (p.tokens >= WIN_TOKENS ? '🏆 30,000 달성' : 'WINNER') : (p.status === 'gameover' ? '💀 게임 오버' : '');
         return '<div class="es-row' + (isMe ? ' me' : '') + '"><span class="es-rank">' + medal + '</span><span class="es-name">' + esc(p.name) + (p.isBot ? ' 🤖' : '') + (isMe ? ' (나)' : '') + '</span><span class="es-st">' + st + '</span><span class="es-tok">' + fmt(p.tokens) + ' 🐯</span></div>';
       }).join('');
     }

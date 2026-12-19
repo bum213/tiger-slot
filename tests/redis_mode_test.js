@@ -102,6 +102,28 @@ const post = (room, cid, action, extra) => call('POST', Object.assign({ room, cl
   ok(r.body.ok && r.body.room.players.length === 0 && r.body.you === null, '없는 방 GET → 빈 대기실 응답');
   ok(!log.slice(before).some((c) => c[0] === 'EVAL'), '없는 방 GET 은 쓰기(EVAL) 없음');
 
+  // 규칙 상수 + Redis 경로에서 SPIN -5 · 30,000 달성 즉시 우승
+  const GI = require(path.join(__dirname, '..', 'api', 'game.js')).__internals;
+  ok(GI.SPIN_COST === 5 && GI.WIN_TOKENS === 30000 && GI.P_OWN_JACKPOT === 0.10 && GI.P_OTHER_STEAL === 0.50,
+    '규칙 상수: SPIN_COST 5 · WIN_TOKENS 30000 · 잭팟 10% · 뺏기 50%', [GI.SPIN_COST, GI.WIN_TOKENS, GI.P_OWN_JACKPOT, GI.P_OTHER_STEAL]);
+  await post('r1', 'c3', 'join', { name: '박민수' });
+  await post('r1', 'c4', 'join', { name: '최지우' });
+  await post('r1', 'c5', 'join', { name: '한지민' });
+  for (const cid of ['c1', 'c2', 'c3', 'c4', 'c5']) await post('r1', cid, 'ready', { ready: true });
+  r = await post('r1', 'c1', 'spin');
+  ok(r.body.ok && r.body.you.tokens === 95 && r.body.you.spin.step === 1, 'Redis 경로: SPIN -5 (100→95)', r.body.you && r.body.you.tokens);
+  // 저장된 방 문서에서 c1 토큰을 30,000으로 올리고 c2가 퇴장 → actLeave→settle 이 즉시 우승 판정
+  const cur = JSON.parse(store.get('ts:room:r1'));
+  cur.players.find((p) => p.seat === 0).tokens = 30000;
+  cur.players.find((p) => p.seat === 0).spin = null;
+  store.set('ts:room:r1', JSON.stringify(cur));
+  r = await post('r1', 'c2', 'leave');
+  ok(r.body.ok && r.body.room.phase === 'ended' && r.body.room.winner === '김철수' && r.body.room.winnerSeat === 0,
+    'Redis 경로: 30,000 달성 즉시 우승 (phase=ended · winner 김철수)', { phase: r.body.room.phase, winner: r.body.room.winner });
+  const stored = JSON.parse(store.get('ts:room:r1'));
+  ok(stored.phase === 'ended' && stored.log[0].type === 'winner' && stored.log[0].text === '🏆 김철수 30,000 🐯 달성! 최종 우승!',
+    'Redis 저장 문서에 우승 로그·ended 저장', stored.log[0]);
+
   // 잘못된 토큰 → 502 storage_error
   process.env.KV_REST_API_TOKEN = 'wrong';
   r = await post('r1', 'c2', 'join', { name: '이영희' });
