@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <defs>
+    <radialGradient id="bg" cx="50%" cy="36%" r="85%">
+      <stop offset="0" stop-color="#4a2c10"/>
+      <stop offset=".52" stop-color="#1b1026"/>
+      <stop offset="1" stop-color="#07060b"/>
+    </radialGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ffe9a8"/>
+      <stop offset=".45" stop-color="#f6c453"/>
+      <stop offset="1" stop-color="#a56c1c"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="50%" cy="48%" r="50%">
+      <stop offset="0" stop-color="#f6c453" stop-opacity=".34"/>
+      <stop offset="1" stop-color="#f6c453" stop-opacity="0"/>
+    </radialGradient>
+  </defs>
+  <rect width="512" height="512" fill="url(#bg)"/>
+  <circle cx="256" cy="250" r="210" fill="url(#glow)"/>
+  <circle cx="256" cy="250" r="180" fill="none" stroke="url(#gold)" stroke-width="10" opacity=".85"/>
+  <text x="256" y="312" font-size="204" text-anchor="middle" font-family="Noto Color Emoji">🐯</text>
+  <text x="256" y="428" font-size="58" font-weight="900" text-anchor="middle" font-family="Noto Sans CJK KR, Noto Sans, sans-serif" fill="url(#gold)" letter-spacing="6">777</text>
+</svg>

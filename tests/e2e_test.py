@@ -1,0 +1,411 @@
+"""TIGER SLOT — 로컬 실제 HTTP 서버 + Playwright 종단 간(E2E) 테스트.
+
+- tests/test_server.js(실제 api/game.js 핸들러 + 메모리 저장소)를 띄우고
+- 브라우저 5인 흐름(입장·READY·튜토리얼·SPIN/STOP·뺏기·잭팟·게임오버·우승·리셋)과
+- 1인 봇 테스트 흐름(🧪 봇 채우기 → 시작 → 뺏기 → 게임 오버 → 리셋)을 검증합니다.
+- 결과: 모바일 스크린샷 저장.
+
+usage:
+  NODE_BIN=<node 실행파일> python3 tests/e2e_test.py
+  (Chromium 공유 라이브러리는 LD_LIBRARY_PATH 로 지정)
+"""
+import json
+import os
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parent.parent
+WORKSPACE = ROOT.parent.parent
+PORT = int(os.environ.get("E2E_PORT", "8791"))
+BASE = f"http://127.0.0.1:{PORT}"
+NODE = os.environ.get("NODE_BIN", "node")
+SHOTS = ROOT / "tests" / "tmp" / "shots"
+SHOTS.mkdir(parents=True, exist_ok=True)
+PREVIEW = WORKSPACE / "downloads" / "tiger-slot-preview.png"
+
+PASS = 0
+FAIL = 0
+FAILS = []
+
+
+def check(cond, name, detail=""):
+    global PASS, FAIL
+    if cond:
+        PASS += 1
+        print("  [PASS]", name)
+    else:
+        FAIL += 1
+        FAILS.append(name)
+        print("  [FAIL]", name, ("-> " + str(detail)) if detail != "" else "")
+
+
+def http_json(path, data=None):
+    req = urllib.request.Request(
+        BASE + path,
+        data=None if data is None else json.dumps(data).encode("utf-8"),
+        headers={"Content-Type": "application/json"},
+        method="GET" if data is None else "POST",
+    )
+    with urllib.request.urlopen(req, timeout=10) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
+def api(room, cid, action, **extra):
+    body = {"room": room, "clientId": cid, "action": action}
+    body.update(extra)
+    return http_json("/api/game", body)
+
+
+def t_queue(values):
+    return http_json("/__test__/queue", {"values": values})
+
+
+def t_patch(room, players=None, **extra):
+    body = {"room": room}
+    if players is not None:
+        body["players"] = players
+    body.update(extra)
+    return http_json("/__test__/patch", body)
+
+
+def wait_text(page, sel, sub, timeout=7000):
+    page.wait_for_function(
+        "([sel, sub]) => { const el = document.querySelector(sel); return !!(el && el.textContent.includes(sub)); }",
+        arg=[sel, sub],
+        timeout=timeout,
+    )
+
+
+def spin_steal(page, seq):
+    """SPIN → STOP1 → STOP2 → (약 1초) 자동 STOP3 결과까지."""
+    t_queue(seq)
+    page.click("#btnSpin")
+    page.wait_for_function("() => !document.getElementById('btnStop1').disabled")
+    page.click("#btnStop1")
+    page.wait_for_function("() => !document.getElementById('btnStop2').disabled")
+    page.click("#btnStop2")
+    page.wait_for_function("() => document.getElementById('reel3').classList.contains('spinning')")
+
+
+def start_server():
+    proc = subprocess.Popen(
+        [NODE, str(ROOT / "tests" / "test_server.js"), str(PORT)],
+        cwd=str(ROOT),
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+    )
+    for _ in range(80):
+        try:
+            if http_json("/__test__/ping").get("ok"):
+                return proc
+        except Exception:
+            time.sleep(0.15)
+    out = proc.stdout.read().decode("utf-8", "replace") if proc.stdout else ""
+    raise RuntimeError("test server did not start: " + out)
+
+
+def main():
+    proc = start_server()
+    print("■ test server up on", BASE)
+    errors = []
+    try:
+        with sync_playwright() as pw:
+            browser = pw.chromium.launch()
+
+            def new_mobile_ctx(**kw):
+                ctx = browser.new_context(
+                    viewport={"width": 390, "height": 844},
+                    device_scale_factor=2,
+                    is_mobile=True,
+                    has_touch=True,
+                    locale="ko-KR",
+                    **kw,
+                )
+                return ctx
+
+            # ======================================================= A. 5인 게임
+            print("■ A. 5인 흐름 — 입장·READY·튜토리얼·스핀·뺏기·잭팟")
+            ctx1 = new_mobile_ctx()
+            p1 = ctx1.new_page()
+            p1.on("console", lambda m: errors.append("console: " + m.text) if m.type == "error" else None)
+            p1.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
+
+            room = "main"
+            p1.goto(f"{BASE}/?room={room}", wait_until="domcontentloaded")
+            p1.wait_for_selector("#viewJoin:not(.hidden)")
+            check(p1.inner_text("#joinRoomCode") == room, "join 화면에 방 코드 표시")
+            p1.fill("#nameInput", "김철수")
+            check(p1.inner_text("#nameCount").strip() == "3/3", "이름 3글자 입력 → 카운터 3/3")
+            check(p1.is_enabled("#btnJoin"), "3글자 입력 시 입장 버튼 활성화")
+            p1.click("#btnJoin")
+            p1.wait_for_selector("#viewLobby:not(.hidden)")
+            wait_text(p1, "#seats", "김철수")
+            check(p1.inner_text("#lobbySub").strip() == "READY 0/5", "대기실: READY 0/5")
+            check(p1.is_visible("#btnFillBots"), "1명일 때 🧪 봇 채우기 버튼 보임")
+
+            # 나머지 4명은 API 로 입장 (같은 방)
+            others = [("c2", "이영희"), ("c3", "박민수"), ("c4", "최지우"), ("c5", "한지민")]
+            for cid, name in others:
+                r = api(room, cid, "join", name=name)
+                check(r.get("ok") and r["room"]["players"][-1]["name"] == name, f"{name} 입장(API)")
+            p1.wait_for_function("() => document.getElementById('lobbySub').textContent.includes('READY 0/5')")
+            wait_text(p1, "#seats", "한지민")
+            seats_txt = p1.text_content("#seats")
+            check(all(n in seats_txt for _, n in others) and "김철수" in seats_txt, "5명 좌석 카드 모두 표시", seats_txt)
+            check(not p1.is_visible("#btnFillBots"), "5명 가득 → 봇 채우기 버튼 숨김")
+            p1.screenshot(path=str(SHOTS / "01_lobby_5players.png"))
+
+            # READY: p1 UI 로, 나머지 API 로. 5번째에 시작 + 튜토리얼 자동
+            p1.click("#btnReady")
+            wait_text(p1, "#lobbySub", "READY 1/5")
+            check("준비 완료" in p1.inner_text("#btnReady"), "READY 후 버튼이 '준비 완료'로 바뀜")
+            for cid, _ in others[:3]:
+                r = api(room, cid, "ready", ready=True)
+                check(r["room"]["phase"] == "lobby", f"{cid} READY → 아직 대기실({r['room']['players'][0]['ready']})")
+            r = api(room, "c5", "ready", ready=True)
+            check(r["room"]["phase"] == "playing" and (r.get("result") or {}).get("started"), "5번째 READY → 게임 시작")
+            p1.wait_for_selector("#tutorialModal:not(.hidden)", timeout=6000)
+            tut = p1.inner_text("#tutorialModal")
+            check("TIGER SLOT 게임 방법" in tut, "게임 시작 시 튜토리얼 모달 자동 표시")
+            for kw in ["100 타이거토큰", "SPIN", "2 타이거토큰", "STOP", "3번째 슬롯", "랜덤", "+10,000 타이거코인(토큰)", "20 타이거토큰", "0개", "게임 오버"]:
+                check(kw in tut, f"튜토리얼 문구 포함: {kw}")
+            p1.screenshot(path=str(SHOTS / "02_tutorial.png"))
+            p1.click("#tutClose")
+            p1.wait_for_function("() => document.getElementById('tutorialModal').classList.contains('hidden')")
+            p1.wait_for_selector("#viewGame:not(.hidden)")
+            p1.wait_for_function("() => document.querySelectorAll('#cards .pcard').length === 5")
+            check(p1.inner_text("#myTokens").strip() == "100", "게임 시작: 내 토큰 100")
+            cards = p1.text_content("#cards")
+            check(cards.count("100") >= 5 and "PLAYING" in cards, "5명 카드 100 타이거토큰·PLAYING")
+            check(p1.is_enabled("#btnSpin"), "SPIN 버튼 활성화")
+            check(not p1.is_enabled("#btnStop1") and not p1.is_enabled("#btnStop2"), "STOP 1·2 는 스핀 전 비활성")
+            check("🔒 RANDOM" in p1.inner_text(".reel-tag.lock"), "3번 슬롯 🔒 RANDOM 표시")
+            check(p1.is_visible("#storageNotice"), "메모리 모드 안내 표시 (Redis 미연결)")
+            p1.screenshot(path=str(SHOTS / "03_game_start.png"))
+
+            # --- 뺏기: 김철수(나)가 이영희 이름 「이영희」 완성 → 이영희에게서 +20
+            t_queue([0.25, 0.1, 0.0, 0.1, 0.0])
+            p1.click("#btnSpin")
+            wait_text(p1, "#myTokens", "98")
+            check(True, "SPIN → -2 토큰 (100→98)")
+            p1.wait_for_function("() => !document.getElementById('btnStop1').disabled")
+            check(not p1.is_enabled("#btnStop2"), "STOP 1 전에는 STOP 2 비활성")
+            check(p1.is_visible("#reel1.spinning"), "1번 슬롯 회전 중")
+            p1.click("#btnStop1")
+            p1.wait_for_function("() => !document.getElementById('btnStop2').disabled")
+            check(p1.inner_text("#sym1").strip() == "이", "STOP 1 → 1번 슬롯 '이' 확정")
+            check(p1.is_visible("#reel2.spinning"), "2번 슬롯 회전 중")
+            p1.click("#btnStop2")
+            p1.wait_for_function("() => document.getElementById('reel3').classList.contains('spinning')")
+            check(p1.inner_text("#sym2").strip() == "영", "STOP 2 → 2번 슬롯 '영' 확정")
+            check("이영" in p1.inner_text("#resultBanner"), "2번 STOP 직후 '이영' 앞2글자 일치 안내")
+            check(not p1.is_visible("#btnStop3") if p1.locator("#btnStop3").count() else True, "3번 슬롯은 STOP 버튼 없음(랜덤)")
+            p1.wait_for_function("() => document.getElementById('resultBanner').textContent.includes('뺏기')", timeout=8000)
+            check(p1.inner_text("#sym3").strip() == "희", "3번 슬롯 자동 정지 → '희' (약 1초 후)")
+            check(p1.inner_text("#myTokens").strip() == "118", "뺏기: 내 토큰 98-2+20 = 118")
+            check("이영희에게서 +20" in p1.inner_text("#resultBanner"), "결과 배너: 이영희에게서 +20 뺏기")
+            b_card = p1.text_content('.pcard[data-seat="1"]')
+            check("80" in b_card and "-20" in b_card, "이영희 카드 80 🐯 · -20 델타", b_card)
+            feed = p1.inner_text("#feed")
+            check("뺏기" in feed and "이영희" in feed, "활동 피드에 뺏기 기록")
+            p1.screenshot(path=str(SHOTS / "04_steal.png"))
+
+            # --- 잭팟: 김철수 「김철수」 완성 → +10,000
+            t_queue([0.0, 0.1, 0.0, 0.01])
+            p1.click("#btnSpin")
+            wait_text(p1, "#myTokens", "116")
+            p1.wait_for_function("() => !document.getElementById('btnStop1').disabled")
+            p1.click("#btnStop1")
+            p1.wait_for_function("() => !document.getElementById('btnStop2').disabled")
+            check(p1.inner_text("#sym1").strip() == "김", "STOP 1 → '김'")
+            p1.click("#btnStop2")
+            p1.wait_for_function("() => document.getElementById('reel3').classList.contains('spinning')")
+            check(p1.inner_text("#sym2").strip() == "철", "STOP 2 → '철'")
+            check("내 이름 앞 2글자 일치" in p1.inner_text("#resultBanner"), "내 이름 앞2글자 일치 안내")
+            p1.wait_for_function("() => document.getElementById('resultBanner').textContent.includes('잭팟')", timeout=8000)
+            check(p1.inner_text("#sym3").strip() == "수", "3번 슬롯 '수' → 「김철수」 완성")
+            check(p1.inner_text("#myTokens").strip() == "10,116", "잭팟: 116-2+10,000 = 10,116")
+            check("+10,000" in p1.inner_text(".pcard.me"), "내 카드에 +10,000 델타 배지")
+            feed = p1.inner_text("#feed")
+            check("잭팟" in feed and "10,000" in feed, "활동 피드에 잭팟 기록")
+            p1.evaluate("window.scrollTo(0, 0)")
+            p1.wait_for_timeout(500)
+            p1.screenshot(path=str(SHOTS / "05_jackpot.png"))
+            PREVIEW.parent.mkdir(parents=True, exist_ok=True)
+            # 미리보기에서는 메모리 모드 안내를 잠시 숨기고 게임 화면만 담습니다(안내 표시 자체는 위에서 이미 확인).
+            p1.evaluate("document.getElementById('storageNotice').classList.add('hidden')")
+            p1.wait_for_timeout(120)
+            p1.screenshot(path=str(PREVIEW))
+            check(PREVIEW.exists() and PREVIEW.stat().st_size > 20000, "모바일 미리보기 스크린샷 저장: downloads/tiger-slot-preview.png")
+
+            # --- 다른 기기(이영희) 동기화 확인
+            ctx2 = new_mobile_ctx()
+            ctx2.add_init_script("localStorage.setItem('tigerSlotClientId','c2'); localStorage.setItem('tigerSlotName','이영희');")
+            p2 = ctx2.new_page()
+            p2.goto(f"{BASE}/?room={room}", wait_until="domcontentloaded")
+            p2.wait_for_selector("#tutorialModal:not(.hidden)", timeout=6000)
+            p2.click("#tutClose")
+            p2.wait_for_selector("#viewGame:not(.hidden)")
+            p2.wait_for_function("() => document.getElementById('myTokens').textContent.trim() === '80'")
+            check(True, "다른 기기(이영희): 튜토리얼 1회 표시 후 내 토큰 80 반영")
+            kim_card = p2.text_content('.pcard[data-seat="0"]')
+            check("10,116" in kim_card, "다른 기기에서도 김철수 10,116 🐯 실시간 반영", kim_card)
+            ctx2.close()
+
+            # --- 게임 오버 & 우승: 내 토큰 2 → 미스 스핀 → 0 → GAME OVER, 마지막 생존 한지민 우승
+            print("■ B. 게임 오버·우승·새 게임 리셋")
+            t_patch(room, {
+                "0": {"tokens": 2},
+                "1": {"tokens": 0, "status": "gameover"},
+                "2": {"tokens": 0, "status": "gameover"},
+                "3": {"tokens": 0, "status": "gameover"},
+                "4": {"tokens": 50, "status": "playing"},
+            })
+            p1.wait_for_function("() => document.getElementById('myTokens').textContent.trim() === '2'", timeout=5000)
+            check(True, "상태 패치 반영: 내 토큰 2 (다음 폴링)")
+            spin_steal(p1, [0.0, 0.1, 0.0, 0.5, 0.2])  # 김·철 → 3번 슬롯 💎 미스
+            p1.wait_for_selector("#endedModal:not(.hidden)", timeout=8000)
+            wait_text(p1, "#endedWinner", "한지민")
+            check("한지민" in p1.text_content("#endedWinner") and "50" in p1.text_content("#endedWinner"), "토큰 0 → GAME OVER · 마지막 생존 한지민 우승", p1.text_content("#endedWinner"))
+            check("GAME OVER" in p1.inner_text("#reelOverlay"), "슬롯 위 GAME OVER 오버레이")
+            check("게임 종료" in p1.inner_text("#endedTitle"), "게임 종료 모달 제목")
+            check(p1.locator("#endedStats .es-row").count() == 5, "결과 모달에 5명 순위")
+            p1.screenshot(path=str(SHOTS / "06_ended.png"))
+            p1.click("#btnEndedReset")
+            p1.wait_for_selector("#viewLobby:not(.hidden)", timeout=6000)
+            p1.wait_for_function("() => document.getElementById('lobbySub').textContent.trim() === 'READY 0/5'")
+            check("READY 0/5" in p1.inner_text("#lobbySub"), "🔄 새 게임 → 로비 복귀, 전원 미READY")
+            check(p1.locator("#seats .seat:not(.empty)").count() == 5, "로비에 5명 유지")
+            p1.screenshot(path=str(SHOTS / "07_lobby_after_reset.png"))
+            ctx1.close()
+
+            # ======================================================= C. 1인 봇 테스트
+            print("■ C. 1인 봇 채우기 (🧪 테스트용 봇 채우기) — 혼자서 전체 흐름")
+            ctx3 = new_mobile_ctx()
+            p3 = ctx3.new_page()
+            p3.on("console", lambda m: errors.append("console: " + m.text) if m.type == "error" else None)
+            p3.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
+            solo = "e2e_solo"
+            p3.goto(f"{BASE}/?room={solo}", wait_until="domcontentloaded")
+            p3.wait_for_selector("#viewJoin:not(.hidden)")
+            p3.fill("#nameInput", "유재석")
+            p3.click("#btnJoin")
+            p3.wait_for_selector("#viewLobby:not(.hidden)")
+            wait_text(p3, "#seats", "유재석")
+            check(p3.is_visible("#btnFillBots"), "혼자 대기실: 🧪 테스트용 봇 채우기 버튼 보임")
+            check("테스트용 봇 채우기 (1인 테스트)" in p3.inner_text("#btnFillBots"), "버튼 문구 확인")
+            p3.screenshot(path=str(SHOTS / "08_lobby_bots_button.png"))
+
+            p3.click("#btnFillBots")
+            wait_text(p3, "#seats", "김철수")
+            seats_txt = p3.text_content("#seats")
+            check(all(n in seats_txt for n in ["김철수", "이영희", "박민수", "최지우"]), "봇 4명: 김철수·이영희·박민수·최지우", seats_txt)
+            check(seats_txt.count("🤖 봇 · READY") == 4, "봇 4명 자동 READY 표시")
+            check(p3.inner_text("#lobbySub").strip() == "READY 4/5", "봇 4명 자동 READY → READY 4/5 (내가 누르면 시작)")
+            check(not p3.is_visible("#btnFillBots"), "5명 채워지면 봇 버튼 숨김")
+            p3.screenshot(path=str(SHOTS / "09_lobby_with_bots.png"))
+
+            p3.click("#btnReady")
+            p3.wait_for_selector("#tutorialModal:not(.hidden)", timeout=6000)
+            check("TIGER SLOT 게임 방법" in p3.inner_text("#tutorialModal"), "봇과 함께 시작 → 튜토리얼 자동 표시")
+            p3.click("#tutClose")
+            p3.wait_for_selector("#viewGame:not(.hidden)")
+            p3.wait_for_function("() => document.querySelectorAll('#cards .pcard').length === 5")
+            check(p3.inner_text("#myTokens").strip() == "100" and "PLAYING" in p3.text_content("#cards"), "봇 포함 5명 PLAYING · 100토큰")
+
+            # 봇 이영희(seat2)에게서 뺏기
+            spin_steal(p3, [0.41, 0.1, 0.0, 0.1, 0.0])
+            p3.wait_for_function("() => document.getElementById('resultBanner').textContent.includes('뺏기')", timeout=8000)
+            check(p3.inner_text("#myTokens").strip() == "118", "봇 이영희에게서 뺏기 → 내 토큰 118")
+            e_card = p3.text_content('.pcard[data-seat="2"]')
+            check("80" in e_card, "봇 이영희 100→80", e_card)
+            p3.screenshot(path=str(SHOTS / "10_solo_steal_bot.png"))
+
+            # 내가 게임 오버 → 봇만 남음 → 게임 종료(봇 1위)
+            t_patch(solo, {"0": {"tokens": 2}})
+            p3.wait_for_function("() => document.getElementById('myTokens').textContent.trim() === '2'", timeout=5000)
+            spin_steal(p3, [0.0, 0.1, 0.0, 0.5, 0.2])
+            p3.wait_for_selector("#endedModal:not(.hidden)", timeout=8000)
+            check("GAME OVER" in p3.inner_text("#reelOverlay"), "내 토큰 0 → GAME OVER")
+            check("봇 1위" in p3.inner_text("#endedTitle"), "남은 생존자가 봇뿐 → 게임 종료(봇 1위)", p3.inner_text("#endedTitle"))
+            check("김철수" in p3.text_content("#endedWinner") and "100" in p3.text_content("#endedWinner"), "봇 중 최다 토큰 김철수 1위 표시", p3.text_content("#endedWinner"))
+            p3.screenshot(path=str(SHOTS / "11_solo_ended.png"))
+            p3.click("#btnEndedReset")
+            p3.wait_for_selector("#viewLobby:not(.hidden)", timeout=6000)
+            check(p3.locator("#seats .seat:not(.empty)").count() == 1, "새 게임 리셋 → 봇 제거, 나만 남음")
+            check(p3.is_visible("#btnFillBots"), "리셋 후 봇 채우기 버튼 다시 표시")
+            p3.screenshot(path=str(SHOTS / "12_lobby_after_solo_reset.png"))
+            ctx3.close()
+
+            # ======================================================= C2. 데스크톱 레이아웃
+            print("■ C2. 데스크톱 레이아웃")
+            droom = "e2e_desk"
+            for cid, name in [("c1", "김철수"), ("c2", "이영희"), ("c3", "박민수"), ("c4", "최지우"), ("c5", "한지민")]:
+                api(droom, cid, "join", name=name)
+                r = api(droom, cid, "ready", ready=True)
+            check(r["room"]["phase"] == "playing", "데스크톱 확인용 방 시작")
+            ctxd = browser.new_context(viewport={"width": 1280, "height": 900}, locale="ko-KR")
+            ctxd.add_init_script("localStorage.setItem('tigerSlotClientId','c1'); localStorage.setItem('tigerSlotName','김철수');")
+            pd = ctxd.new_page()
+            pd.goto(f"{BASE}/?room={droom}", wait_until="domcontentloaded")
+            pd.wait_for_selector("#tutorialModal:not(.hidden)", timeout=6000)
+            pd.click("#tutClose")
+            pd.wait_for_selector("#viewGame:not(.hidden)")
+            pd.wait_for_function("() => document.querySelectorAll('#cards .pcard').length === 5")
+            pd.evaluate("document.getElementById('storageNotice').classList.add('hidden')")
+            pd.wait_for_timeout(250)
+            mbox = pd.locator("#machine").bounding_box()
+            cbox = pd.locator("#cards").bounding_box()
+            check(mbox and cbox and cbox["x"] > mbox["x"] + 300, "데스크톱: 슬롯 머신(좌) + 리더보드(우) 2단 배치", {"machine": mbox, "cards": cbox})
+            pd.screenshot(path=str(SHOTS / "13_desktop.png"))
+            ctxd.close()
+
+            # ======================================================= D. PWA 파일
+            print("■ D. PWA 파일·서비스워커")
+            for path in ["/manifest.webmanifest", "/sw.js", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/apple-touch-icon.png", "/icons/icon.svg", "/icons/icon-maskable-512.png"]:
+                try:
+                    st = urllib.request.urlopen(BASE + path, timeout=5).status
+                except Exception as e:
+                    st = str(e)
+                check(st == 200, f"{path} → 200", st)
+            man = http_json("/manifest.webmanifest")
+            check(man.get("name", "").startswith("🐯 TIGER SLOT") and len(man.get("icons", [])) == 3, "매니페스트 이름·아이콘 3종")
+            ctx4 = new_mobile_ctx()
+            p4 = ctx4.new_page()
+            p4.goto(f"{BASE}/?room=pwa_check", wait_until="domcontentloaded")
+            sw_ok = p4.evaluate("""async () => {
+              if (!('serviceWorker' in navigator)) return 'unsupported';
+              try {
+                const reg = await Promise.race([
+                  navigator.serviceWorker.ready,
+                  new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 4000)),
+                ]);
+                return reg && reg.active ? 'active' : 'registered';
+              } catch (e) { return 'err: ' + e.message; }
+            }""")
+            check(sw_ok in ("active", "registered"), "서비스워커 등록·활성화", sw_ok)
+            ctx4.close()
+            browser.close()
+
+        print("\n■ 콘솔 오류:", errors if errors else "없음")
+        check(len(errors) == 0, "브라우저 콘솔 에러 없음", errors)
+    finally:
+        proc.terminate()
+        try:
+            proc.wait(timeout=3)
+        except Exception:
+            proc.kill()
+
+    print(f"\nE2E 결과: PASS {PASS} / FAIL {FAIL}")
+    if FAILS:
+        print("실패 항목:", FAILS)
+    sys.exit(1 if FAIL else 0)
+
+
+if __name__ == "__main__":
+    main()
