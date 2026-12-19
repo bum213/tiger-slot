@@ -132,6 +132,9 @@ node tests/prob_test.js
 # 2) API 흐름 테스트 (입장·READY·잭팟·뺏기·min(20) 뺏기·게임 오버·우승·리셋·봇·자동 타임아웃)
 node tests/api_test.js
 
+# 2-1) Redis(Upstash REST) 모드 경로 테스트 — 가짜 REST 서버로 EVAL CAS·TTL·재시도 확인
+node tests/redis_mode_test.js
+
 # 3) 실제 서버 + Playwright 종단 간 테스트 (모바일 5인 흐름 + 1인 봇 흐름 + PWA)
 #    → downloads/tiger-slot-preview.png 미리보기 스크린샷도 저장
 python3 tests/e2e_test.py
@@ -143,6 +146,7 @@ python3 tests/e2e_test.py
 
 - `tests/prob_test.js`: `pickReel3` 조건부 확률(잭팟 5% / 같은 앞2글자 타인 25% / 남의 이름 35% / 무일치 시 잭팟·뺏기 0), 2번 슬롯 짝 완성 확률, `min(20, 토큰)` 뺏기, 게임 오버·우승 판정.
 - `tests/api_test.js`: 입장/이름 검증/중복/만원, READY 5인 시작, SPIN -2, STOP 단계 검증, `too_early`, 잭팟 +10,000, 뺏기 ±20, 미스, 게임 오버, 우승·ended, reset·재경기, `fill_bots`(이름·자동 READY·1인 우승·내 게임 오버 시 봇 1위 종료), leave, 40초 자동 진행.
+- `tests/redis_mode_test.js`: 가짜 Upstash REST 서버로 Redis 경로 확인 — 키 형식, EVAL CAS·TTL 86400, CAS 충돌 재시도, `UPSTASH_*`/`KV_*` 환경변수 모두 인식, 없는 방 GET 은 쓰기 없음, 인증 실패 시 502.
 - `tests/e2e_test.py`: 실제 브라우저(모바일 390×844) 5인 입장→READY→튜토리얼 자동 표시→SPIN/STOP1/STOP2→3번 슬롯 자동 정지→뺏기→잭팟→다른 기기 동기화→게임 오버/우승 모달→새 게임 리셋, 1인 봇 채우기 전체 흐름, PWA 파일·서비스워커, 콘솔 오류 없음.
 
 ---
@@ -156,5 +160,5 @@ manifest.webmanifest     PWA 매니페스트
 sw.js                    Service Worker (app shell 캐시, /api 캐시 안 함)
 vercel.json              cleanUrls, trailingSlash:false, 함수 메모리/타임아웃, 캐시 헤더
 icons/                   icon.svg / icon-maskable.svg + PNG(192·512·maskable·apple-touch·favicon-32) + render_icons.py
-tests/                   test_server.js · prob_test.js · api_test.js · e2e_test.py
+tests/                   test_server.js · prob_test.js · api_test.js · redis_mode_test.js · e2e_test.py
 ```
