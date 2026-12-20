@@ -1876,7 +1876,7 @@ def main():
 
             # ======================================================= D. PWA 파일
             print("■ D. PWA 파일·서비스워커")
-            for path in ["/manifest.webmanifest", "/sw.js", "/assets/eunjin-mascot.png", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/apple-touch-icon.png", "/icons/favicon-32.png", "/icons/icon.svg", "/icons/icon-maskable.svg", "/icons/icon-maskable-512.png"]:
+            for path in ["/manifest.webmanifest", "/sw.js", "/assets/eunjin-mascot.png", "/icons/icon-192.png?v=17", "/icons/icon-512.png?v=17", "/icons/icon-maskable-512.png?v=17", "/icons/apple-touch-icon.png?v=17", "/icons/favicon-32.png?v=17"]:
                 try:
                     st = urllib.request.urlopen(BASE + path, timeout=5).status
                 except Exception as e:
@@ -1886,21 +1886,27 @@ def main():
             check(man.get("name") == "🎡 은진랜드" and man.get("short_name") == "은진랜드" and len(man.get("icons", [])) == 3,
                   "매니페스트 이름 은진랜드·아이콘 3종", man.get("name"))
             icon_srcs = [ic.get("src") for ic in man.get("icons", [])]
-            check(icon_srcs == ["/icons/icon-192.png", "/icons/icon-512.png", "/icons/icon-maskable-512.png"],
-                  "매니페스트 아이콘 경로: 마스코트 아이콘 192/512/maskable", icon_srcs)
+            check(icon_srcs == ["/icons/icon-192.png?v=17", "/icons/icon-512.png?v=17", "/icons/icon-maskable-512.png?v=17"],
+                  "매니페스트 아이콘 경로: 마스코트 아이콘 192/512/maskable + 캐시 버스팅 ?v=17", icon_srcs)
             sw_txt = urllib.request.urlopen(BASE + "/sw.js", timeout=5).read().decode("utf-8")
-            check("const VERSION = 'v16'" in sw_txt and "eunjinland-' + VERSION" in sw_txt and "은진랜드" in sw_txt,
-                  "서비스워커 캐시 버전 v16 · 은진랜드")
+            check("const VERSION = 'v17'" in sw_txt and "eunjinland-' + VERSION" in sw_txt and "은진랜드" in sw_txt,
+                  "서비스워커 캐시 버전 v17 · 은진랜드")
             mascot_resp = urllib.request.urlopen(BASE + "/assets/eunjin-mascot.png", timeout=5)
             mascot_bytes = mascot_resp.read()
             check(mascot_resp.status == 200 and mascot_bytes[:8] == b"\x89PNG\r\n\x1a\n" and len(mascot_bytes) > 20000,
                   "마스코트 에셋 /assets/eunjin-mascot.png → 200 PNG", len(mascot_bytes))
-            check("'/assets/eunjin-mascot.png'" in sw_txt and "'/icons/icon-192.png'" in sw_txt and "'/icons/icon-512.png'" in sw_txt,
-                  "서비스워커 CORE 캐시에 마스코트·PWA 아이콘 포함")
-            for ic_path in ["/icons/icon-192.png", "/icons/icon-512.png", "/icons/icon-maskable-512.png", "/icons/apple-touch-icon.png"]:
+            check("'/assets/eunjin-mascot.png'" in sw_txt and "'/icons/icon-192.png?v=17'" in sw_txt and "'/icons/icon-512.png?v=17'" in sw_txt
+                  and "'/icons/icon-maskable-512.png?v=17'" in sw_txt and "'/icons/apple-touch-icon.png?v=17'" in sw_txt and "'/icons/favicon-32.png?v=17'" in sw_txt
+                  and "icon.svg" not in sw_txt,
+                  "서비스워커 CORE 캐시에 마스코트·새 PWA 아이콘 5종(?v=17) 포함")
+            for ic_path in ["/icons/icon-192.png?v=17", "/icons/icon-512.png?v=17", "/icons/icon-maskable-512.png?v=17", "/icons/apple-touch-icon.png?v=17", "/icons/favicon-32.png?v=17"]:
                 ic_bytes = urllib.request.urlopen(BASE + ic_path, timeout=5).read()
                 check(ic_bytes[:8] == b"\x89PNG\r\n\x1a\n" and len(ic_bytes) > 1000, f"PWA 아이콘 {ic_path} PNG", len(ic_bytes))
             html_txt = urllib.request.urlopen(BASE + "/", timeout=5).read().decode("utf-8")
+            check("<link rel=\"apple-touch-icon\" sizes=\"180x180\" href=\"/icons/apple-touch-icon.png?v=17\" />" in html_txt
+                  and "<link rel=\"icon\" type=\"image/png\" sizes=\"32x32\" href=\"/icons/favicon-32.png?v=17\" />" in html_txt
+                  and "/icons/icon.svg" not in html_txt,
+                  "index.html 아이콘 링크: 마스코트 PNG + 캐시 버스팅 ?v=17 · icon.svg 참조 제거")
             check("<title>🎡 은진랜드</title>" in html_txt and "TIGER SLOT" not in html_txt and "타이거토큰" not in html_txt,
                   "배포본 index.html: 제목·브랜드 은진랜드 · 옛 TIGER SLOT 문구 제거")
             check("const START_TOKENS = 500000, SPIN_COST = 5000, STEAL_AMOUNT = 200000, JACKPOT_AMOUNT = 2000000, WIN_TOKENS = 10000000" in html_txt,
