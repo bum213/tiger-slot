@@ -208,7 +208,7 @@ def analyze_settle(log, pitch):
 
 
 def analyze_reel3_log(log, pitch):
-    """3번 릴: 빠른 연속 회전 → 서버 지정 글자로 settling(오버슈트) 후 정확한 셀에 안착."""
+    """3번 릴: 빠른 연속 회전 → 서버 지정 글자로 감속 정지(easeOut + 미세 스프링) 후 정확한 셀에 안착."""
     spin_vals = [x["v"] for x in log if x["spinning"] and x["v"] is not None]
     distinct_spin = len(set(round(v, 2) for v in spin_vals))
     saw_settling = any(x["settling"] for x in log)
@@ -219,6 +219,18 @@ def analyze_reel3_log(log, pitch):
     over = None
     reversed_ok = False
     idx = next((i for i, x in enumerate(log) if x["settling"] and x["v"] is not None), None)
+    decel_ms = None
+    settle_centers = []
+    if idx is not None:
+        settle_entries = [x for x in log[idx:] if x["settling"]]
+        if settle_entries:
+            decel_ms = settle_entries[-1]["t"] - settle_entries[0]["t"]
+            last_c = None
+            for x in settle_entries:
+                c = x.get("center")
+                if c != last_c:
+                    settle_centers.append((round(x["t"] - settle_entries[0]["t"], 1), c))
+                    last_c = c
     if idx is not None and final is not None:
         settle_vals = [x["v"] for x in log[idx:] if x["v"] is not None]
         if len(settle_vals) >= 3:
@@ -237,8 +249,100 @@ def analyze_reel3_log(log, pitch):
     return {
         "ok": ok, "spin_unique": distinct_spin, "saw_settling": saw_settling, "ended": ended,
         "aligned": aligned, "overshoot_px": None if over is None else round(over, 2),
-        "reversed": reversed_ok,
+        "reversed": reversed_ok, "decel_ms": None if decel_ms is None else round(decel_ms, 1),
+        "settle_symbols": len(settle_centers),
         "final": None if final is None else round(final, 2), "center": end_entry.get("center"),
+    }
+
+
+def arm_reel3_decel_probe(page):
+    """3번 릴 감속 정지 프로브: settling 시작 → 안착(settling 해제·stopped)까지 시간과
+    감속 중 중앙 글자(dataset.center)가 바뀌는 시각을 window.__decelProbe 에 기록합니다."""
+    page.evaluate("""() => {
+        const reel = document.getElementById('reel3');
+        const t0 = performance.now();
+        window.__decelProbe = new Promise((resolve) => {
+            let settleStart = null, lastCenter = null;
+            const centers = [];
+            const tick = () => {
+                const settling = reel.classList.contains('settling');
+                const stopped = reel.classList.contains('stopped');
+                if (settling && settleStart === null) {
+                    settleStart = performance.now();
+                    lastCenter = reel.dataset.center;
+                    centers.push({ t: 0, c: lastCenter });
+                }
+                if (settling && reel.dataset.center !== lastCenter) {
+                    lastCenter = reel.dataset.center;
+                    centers.push({ t: performance.now() - settleStart, c: lastCenter });
+                }
+                if (settleStart !== null && !settling && stopped) {
+                    const ms = performance.now() - settleStart;
+                    // 결과 공개(배너·버튼 해제)가 릴 안착과 같은 프레임인지 확인하기 위해 현재 DOM 도 함께 기록합니다.
+                    const btn = document.getElementById('btnAction');
+                    resolve({ ok: true, decelMs: ms, centers: centers, center: reel.dataset.center,
+                              banner: document.getElementById('resultBanner').textContent,
+                              btnMode: btn.dataset.mode, btnDisabled: btn.disabled });
+                }
+                if (performance.now() - t0 > 9000) return resolve({ ok: false, centers: centers, settleStart: settleStart !== null });
+                requestAnimationFrame(tick);
+            };
+            tick();
+        });
+    }""")
+
+
+def read_reel3_decel(page):
+    return page.evaluate("() => window.__decelProbe")
+
+
+def wait_reel3_settling(page, timeout=7000):
+    page.wait_for_function("() => document.getElementById('reel3').classList.contains('settling')", timeout=timeout)
+
+
+def reel3_hold_snapshot(page):
+    """3번 릴 감속 정지가 진행 중인 순간의 화면 — 결과 연출·배너·버튼·토큰이 아직 공개 전인지 확인합니다."""
+    return page.evaluate("""() => {
+        const b = document.getElementById('btnAction');
+        const victim = document.querySelector('.pcard[data-seat=\"1\"]');
+        const me = document.querySelector('.pcard[data-seat=\"0\"]');
+        return {
+            banner: document.getElementById('resultBanner').textContent,
+            btnMode: b.dataset.mode,
+            btnDisabled: b.disabled,
+            btnText: b.textContent,
+            myTokens: document.getElementById('myTokens').textContent.trim(),
+            stealToastHidden: document.getElementById('stealToast').classList.contains('hidden'),
+            jackpotHidden: document.getElementById('jackpotOverlay').classList.contains('hidden'),
+            cabinetSteal: document.getElementById('cabinet').classList.contains('is-steal'),
+            reel3Settling: document.getElementById('reel3').classList.contains('settling'),
+            reel3Stopped: document.getElementById('reel3').classList.contains('stopped'),
+            endedHidden: document.getElementById('endedModal').classList.contains('hidden'),
+            feed: document.getElementById('feed').textContent,
+            victimCard: victim ? victim.textContent : '',
+            meCard: me ? me.textContent : '',
+        };
+    }""")
+
+
+def analyze_decel_probe(probe, expect_min, expect_max, min_changes=5):
+    """감속 프로브 분석: 지속 시간(ms)이 기대 범위 안이고, 감속 중 글자 경계를 여러 번 지나며
+    경계 간격이 점점 길어지는(느려지는) 흐름인지 확인합니다."""
+    if not probe or not probe.get("ok"):
+        return {"ok": False, "reason": "probe timeout", "probe": probe}
+    decel_ms = probe["decelMs"]
+    centers = probe.get("centers") or []
+    gaps = [round(b["t"] - a["t"], 1) for a, b in zip(centers, centers[1:])]
+    changes = len(centers) - 1
+    dur_ok = expect_min <= decel_ms <= expect_max
+    # 마지막 글자 경계 간격이 첫 간격보다 확실히 길어야 감속(점점 느려짐)이 보입니다.
+    slowing = len(gaps) >= 2 and gaps[-1] > gaps[0] * 1.4
+    ok = bool(dur_ok and changes >= min_changes and slowing)
+    return {
+        "ok": ok, "decel_ms": round(decel_ms, 1), "symbol_changes": changes,
+        "first_gap": gaps[0] if gaps else None, "last_gap": gaps[-1] if gaps else None,
+        "gaps": gaps[:12], "final_center": probe.get("center"),
+        "banner_at_land": probe.get("banner"), "btn_at_land": probe.get("btnMode"),
     }
 
 
@@ -465,6 +569,7 @@ def main():
             iv2 = measure_reel_interval(p1, 2, timeout_ms=4500)
             check(iv2 is not None and 300 <= iv2 <= 520, "2번 릴 실제 글자 전환 간격 ≈ 400ms (측정 " + (f"{iv2:.0f}" if iv2 else "timeout") + "ms)", iv2)
             check(iv1 is not None and iv2 is not None and iv2 < iv1 * 0.85, "2번 릴이 1번 릴보다 확실히 빠름 (400ms < 580ms)", {"reel1": iv1, "reel2": iv2})
+            arm_reel3_decel_probe(p1)
             picked2 = click_action_when_center(p1, 2, "영")
             check(picked2, "2번 릴 중앙에 '영'이 온 순간 같은 버튼 클릭 → char='영' 전송")
             wait_action_mode(p1, "wait3", False)
@@ -489,7 +594,7 @@ def main():
                   log.push({ t: performance.now() - t0, v: m ? parseFloat(m[1]) : null,
                     spinning: reel.classList.contains('spinning'), settling: reel.classList.contains('settling'),
                     stopped: reel.classList.contains('stopped'), center: reel.dataset.center });
-                  if (performance.now() - t0 < 2200) requestAnimationFrame(rec);
+                  if (performance.now() - t0 < 2600) requestAnimationFrame(rec);
                 };
                 requestAnimationFrame(rec);
             }""", 3)
@@ -498,6 +603,23 @@ def main():
             log2 = wait_settle_log(p1)
             s2 = analyze_settle(log2, pitch2)
             check(s2["ok"], "STOP 2 → 중앙 글자에 오버슈트 후 스프링 안착(200ms)해 정확한 셀에 정렬", s2)
+            # --- 3번 릴 감속 정지 중(안착 전)에는 결과 연출·배너·버튼·토큰이 아직 공개되지 않아야 합니다.
+            wait_reel3_settling(p1)
+            hold_snap = reel3_hold_snapshot(p1)
+            check(hold_snap["reel3Settling"] and hold_snap["reel3Stopped"],
+                  "3번 릴 감속 정지 시작: settling+stopped 상태로 서서히 굴러가는 중", hold_snap)
+            check("강탈 찬스" in hold_snap["banner"] and "뺏기" not in hold_snap["banner"],
+                  "감속 중 결과 배너 스포일러 없음 — 아직 2매치 텐션 배너 유지", hold_snap["banner"])
+            check(hold_snap["btnMode"] == "wait3" and hold_snap["btnDisabled"],
+                  "감속 중 버튼은 SPIN 복귀 전 잠금(wait3) 유지", {"mode": hold_snap["btnMode"], "disabled": hold_snap["btnDisabled"]})
+            check(hold_snap["stealToastHidden"] and not hold_snap["cabinetSteal"],
+                  "감속 중 강탈 배지·is-steal 네온 연출은 아직 숨김", hold_snap)
+            check(hold_snap["myTokens"] == "95", "감속 중 내 토큰은 아직 95 (+20 미반영)", hold_snap["myTokens"])
+            check("100" in hold_snap["victimCard"] and "-20" not in hold_snap["victimCard"],
+                  "감속 중 피해자 카드는 아직 100 (토큰·-20 델타 미반영)", hold_snap["victimCard"])
+            check("뺏기" not in hold_snap["feed"], "감속 중 라이브 피드에도 결과 스포일러 없음", hold_snap["feed"][-120:])
+            check("뺏기" not in hold_snap["meCard"] and "+20" not in hold_snap["meCard"],
+                  "감속 중 리더보드 내 카드에 +20 델타 미표시", hold_snap["meCard"])
             p1.wait_for_function("() => document.getElementById('resultBanner').textContent.includes('뺏기')", timeout=8000)
             steal_t0 = time.time()
             # ---- 뺏기 연출(공격자): is-steal 네온 플래시 · 떠오르는 강탈 배지 · 리더보드 강조 팝
@@ -529,12 +651,18 @@ def main():
             loss_badge = p1.text_content('.pcard[data-seat="1"] .p-delta.minus') or ""
             check("+20" in gain_badge, "리더보드 강조: 공격자 +20 이득 배지", gain_badge)
             check("-20" in loss_badge, "리더보드 강조: 피해자 -20 손실 배지", loss_badge)
-            check(p1.inner_text("#sym3").strip() == "희", "3번 슬롯 자동 정지 → '희' (약 0.6초 후)")
-            p1.wait_for_function("() => { const l = window.__r3log; return !!(l && l.length > 0 && l[l.length - 1].t >= 2180); }", timeout=4000)
+            check(p1.inner_text("#sym3").strip() == "희", "3번 슬롯 감속 정지 후 → '희'")
+            p1.wait_for_function("() => { const l = window.__r3log; return !!(l && l.length > 0 && l[l.length - 1].t >= 2580); }", timeout=4500)
             r3log = p1.evaluate("window.__r3log")
             pitch3 = float(p1.evaluate("document.getElementById('reel3').dataset.pitch"))
             r3 = analyze_reel3_log(r3log, pitch3)
-            check(r3["ok"], "3번 릴: 연속 고속 회전 → 서버 지정 '희'로 오버슈트 스프링 안착", r3)
+            check(r3["ok"], "3번 릴: 연속 고속 회전 → 서버 지정 '희'로 감속 정지(easeOut+미세 스프링) 안착", r3)
+            r3_probe = analyze_decel_probe(read_reel3_decel(p1), 1100, 1400, 5)
+            check(r3_probe["ok"], f"3번 릴 감속 정지: 2매치(쇼맨십) 프리픽스 「이영」 → 약 1.25초에 걸쳐 점점 느려지며 안착 (측정 {r3_probe.get('decel_ms')}ms · 경계 {r3_probe.get('symbol_changes')}회 · 간격 {r3_probe.get('first_gap')}→{r3_probe.get('last_gap')}ms)", r3_probe)
+            check(r3_probe.get("btn_at_land") == "spin" and "뺏기" in str(r3_probe.get("banner_at_land")),
+                  "결과 공개는 릴이 박히는 순간 — 안착 프레임에 버튼 SPIN 해제·결과 배너 표시", r3_probe)
+            check(r3["decel_ms"] is not None and 1100 <= r3["decel_ms"] <= 1400 and r3["settle_symbols"] >= 6,
+                  f"3번 릴 감속 주행 시간 {r3['decel_ms']}ms · 감속 중 글자 경계 {r3['settle_symbols']}칸 통과", r3)
             check(p1.evaluate("document.getElementById('reel3').dataset.center") == "희" and not p1.evaluate("document.getElementById('reel3').classList.contains('settling')"), "3번 릴 안착 완료, 중앙 고정 글자 dataset.center = '희'")
             check(p1.inner_text("#myTokens").strip() == "115", "뺏기: 내 토큰 95-5+20 = 115")
             check("이영희에게서 +20" in p1.inner_text("#resultBanner"), "결과 배너: 이영희에게서 +20 뺏기")
@@ -567,6 +695,42 @@ def main():
             p2.wait_for_timeout(600)
             check(p2.evaluate("document.getElementById('stolenAlert').classList.contains('hidden') && !document.getElementById('cabinet').classList.contains('is-stolen')"),
                   "피해자 기기: 초기 로드 시 과거 뺏기 로그는 재생하지 않음(털림 경고·is-stolen 숨김)")
+            # 3번 릴 감속 정지(약 1.25초) 동안 다른 기기의 상대 잭팟 경고(3.2초)가 먼저 끝날 수 있으므로
+            # 경고가 뜨고 사라지는 순간의 DOM 을 MutationObserver 로 기록해 둡니다.
+            p2.evaluate("""() => {
+                const el = document.getElementById('rivalJackpotAlert');
+                const cab = document.getElementById('cabinet');
+                window.__rivalLog = [];
+                const rec = () => {
+                    const vis = !el.classList.contains('hidden');
+                    const last = window.__rivalLog[window.__rivalLog.length - 1];
+                    if (vis) {
+                        if (!last || last.state !== 'show') {
+                            window.__rivalLog.push({ state: 'show', t: performance.now(), text: el.textContent,
+                                pos: getComputedStyle(el).position, cabinet: cab.classList.contains('is-rival-jackpot'),
+                                overlayHidden: document.getElementById('jackpotOverlay').classList.contains('hidden') });
+                        }
+                    } else if (last && last.state === 'show') {
+                        window.__rivalLog.push({ state: 'hide', t: performance.now(), cabinet: cab.classList.contains('is-rival-jackpot') });
+                    }
+                };
+                new MutationObserver(rec).observe(el, { attributes: true, attributeFilter: ['class'] });
+                new MutationObserver(rec).observe(cab, { attributes: true, attributeFilter: ['class'] });
+                rec();
+                const sa = document.getElementById('stolenAlert');
+                window.__stolenLog = [];
+                const recStolen = () => {
+                    const vis = !sa.classList.contains('hidden');
+                    const last = window.__stolenLog[window.__stolenLog.length - 1];
+                    if (vis) {
+                        if (!last || last.state !== 'show') window.__stolenLog.push({ state: 'show', t: performance.now(), text: sa.textContent });
+                    } else if (last && last.state === 'show') {
+                        window.__stolenLog.push({ state: 'hide', t: performance.now() });
+                    }
+                };
+                new MutationObserver(recStolen).observe(sa, { attributes: true, attributeFilter: ['class'] });
+                recStolen();
+            }""")
 
             # --- 잭팟: 김철수 「김철수」를 타이밍으로 고르기 → +10,000
             t_queue([0.01])  # 3번 슬롯: 내 이름 앞2글자 일치 → 잭팟 10%
@@ -577,12 +741,28 @@ def main():
             check(picked1, "1번 릴 중앙에 '김'이 온 순간 같은 버튼 클릭")
             wait_action_mode(p1, "stop2", True)
             check(p1.inner_text("#sym1").strip() == "김", "STOP 1 → '김' 고정")
+            arm_reel3_decel_probe(p1)
             picked2 = click_action_when_center(p1, 2, "철")
             check(picked2, "2번 릴 중앙에 '철'이 온 순간 같은 버튼 클릭")
             wait_action_mode(p1, "wait3", False)
             check(p1.inner_text("#sym2").strip() == "철", "STOP 2 → '철' 고정")
             check("내 이름 앞 2글자 일치" in p1.inner_text("#resultBanner"), "내 이름 앞2글자 일치 안내")
+            # --- 잭팟도 3번 릴 감속 정지가 끝나 박히기 전까지는 오버레이·팡파르·배너·버튼 해제를 보류합니다.
+            wait_reel3_settling(p1)
+            jp_snap = reel3_hold_snapshot(p1)
+            check(jp_snap["jackpotHidden"] and "잭팟" not in jp_snap["banner"] and "내 이름 앞 2글자 일치" in jp_snap["banner"],
+                  "잭팟 감속 중 스포일러 없음 — JACKPOT 오버레이·결과 배너는 아직 숨김, 텐션 배너 유지",
+                  {"banner": jp_snap["banner"], "hidden": jp_snap["jackpotHidden"]})
+            check(jp_snap["btnMode"] == "wait3" and jp_snap["btnDisabled"],
+                  "잭팟 감속 중 버튼은 SPIN 복귀 전 잠금(wait3) 유지", {"mode": jp_snap["btnMode"], "disabled": jp_snap["btnDisabled"]})
+            check(jp_snap["myTokens"] == "110" and "10,000" not in jp_snap["meCard"],
+                  "잭팟 감속 중 내 토큰·카드는 아직 110 (+10,000 미반영)", {"tokens": jp_snap["myTokens"], "card": jp_snap["meCard"]})
+            check("잭팟" not in jp_snap["feed"], "잭팟 감속 중 라이브 피드에도 스포일러 없음", jp_snap["feed"][-120:])
             p1.wait_for_function("() => document.getElementById('resultBanner').textContent.includes('잭팟')", timeout=8000)
+            jp_probe = analyze_decel_probe(read_reel3_decel(p1), 1100, 1400, 5)
+            check(jp_probe["ok"], f"잭팟 감속 정지: 「김철」 프리픽스 → 약 1.25초에 걸쳐 점점 느려지며 안착 (측정 {jp_probe.get('decel_ms')}ms · 경계 {jp_probe.get('symbol_changes')}회 · 간격 {jp_probe.get('first_gap')}→{jp_probe.get('last_gap')}ms)", jp_probe)
+            check(jp_probe.get("btn_at_land") == "spin" and "잭팟" in str(jp_probe.get("banner_at_land")),
+                  "잭팟 연출·배너·SPIN 해제는 릴 안착 프레임에 동시에 공개", jp_probe)
             # ---- 잭팟 풀 연출: 오버레이 롤링 카운트·is-jackpot·셰이크·골드 플래시·코인 캔버스
             p1.wait_for_selector("#jackpotOverlay:not(.hidden)", timeout=3000)
             check("🎰 JACKPOT!!" in p1.inner_text("#jackpotOverlay .jackpot-card") and p1.inner_text("#jpName").strip() == "김철수",
@@ -646,20 +826,25 @@ def main():
             p1.screenshot(path=str(SHOTS / "05b_jackpot_after_dismiss.png"))
 
             # --- 다른 기기(이영희): 방 전체 잭팟 폭발 경고 배너 + 캐비닛 골드 펄스
-            p2.wait_for_selector("#rivalJackpotAlert:not(.hidden)", timeout=8000)
-            alert_txt = p2.inner_text("#rivalJackpotAlert")
+            p2.wait_for_function("() => window.__rivalLog && window.__rivalLog.some(x => x.state === 'show')", timeout=8000)
+            rival_log1 = p2.evaluate("window.__rivalLog")
+            rshow = next(x for x in rival_log1 if x["state"] == "show")
+            alert_txt = rshow["text"]
             check("🚨" in alert_txt and "김철수" in alert_txt and "잭팟 폭발!!" in alert_txt and "+10,000 🐯" in alert_txt,
                   "다른 플레이어 화면: 실시간 '🚨 김철수 잭팟 폭발!! +10,000 🐯' 경고 배너", alert_txt)
-            check(p2.evaluate("getComputedStyle(document.getElementById('rivalJackpotAlert')).position === 'fixed'"),
-                  "상대 잭팟 경고 배너가 화면 상단에 고정(fixed) 표시")
-            check(p2.evaluate("document.getElementById('cabinet').classList.contains('is-rival-jackpot')"),
-                  "다른 플레이어 화면 캐비닛도 골드 펄스(is-rival-jackpot) 활성")
-            check(p2.evaluate("document.getElementById('jackpotOverlay').classList.contains('hidden')"),
-                  "다른 사람의 잭팟에는 내 롤링 오버레이가 뜨지 않음")
-            p2.screenshot(path=str(SHOTS / "05c_rival_jackpot_alert.png"))
-            p2.wait_for_function("() => document.getElementById('rivalJackpotAlert').classList.contains('hidden')", timeout=6000)
-            check(not p2.evaluate("document.getElementById('cabinet').classList.contains('is-rival-jackpot')"),
-                  "상대 잭팟 경고·캐비닛 골드 펄스가 3.2초 후 자동 해제")
+            check(rshow["pos"] == "fixed", "상대 잭팟 경고 배너가 화면 상단에 고정(fixed) 표시", rshow["pos"])
+            check(rshow["cabinet"], "다른 플레이어 화면 캐비닛도 골드 펄스(is-rival-jackpot) 활성", rshow)
+            check(rshow["overlayHidden"], "다른 사람의 잭팟에는 내 롤링 오버레이가 뜨지 않음", rshow)
+            if p2.evaluate("() => !document.getElementById('rivalJackpotAlert').classList.contains('hidden')"):
+                p2.screenshot(path=str(SHOTS / "05c_rival_jackpot_alert.png"))
+            p2.wait_for_function("() => document.getElementById('rivalJackpotAlert').classList.contains('hidden')", timeout=7000)
+            p2.wait_for_function("() => window.__rivalLog && window.__rivalLog.some(x => x.state === 'hide')", timeout=2000)
+            rival_log2 = p2.evaluate("window.__rivalLog")
+            rhide = next(x for x in rival_log2 if x["state"] == "hide")
+            rival_ms = rhide["t"] - rshow["t"]
+            check(2500 <= rival_ms <= 4300, f"상대 잭팟 경고·캐비닛 골드 펄스가 약 3.2초 후 자동 해제 (측정 {rival_ms / 1000:.2f}s)", rival_ms)
+            check(not rhide["cabinet"] and not p2.evaluate("document.getElementById('cabinet').classList.contains('is-rival-jackpot')"),
+                  "자동 해제 후 상대 캐비닛 is-rival-jackpot 해제", rhide)
             p2.wait_for_function("() => document.querySelector('.pcard[data-seat=\"0\"]').textContent.includes('10,110')", timeout=5000)
             kim_card = p2.text_content('.pcard[data-seat="0"]')
             check("10,110" in kim_card, "다른 기기에서도 김철수 10,110 🐯 실시간 반영", kim_card)
@@ -695,8 +880,12 @@ def main():
                   {"victim": p2.inner_text("#myTokens"), "attacker": p1.inner_text("#myTokens")})
             p2.screenshot(path=str(SHOTS / "05d_stolen_victim.png"))
             p2.wait_for_function("() => document.getElementById('stolenAlert').classList.contains('hidden')", timeout=6000)
-            stolen_elapsed = time.time() - stolen_t0
-            check(2.2 <= stolen_elapsed <= 4.8, f"피해자 털림 경고가 약 2.8초 후 자동 해제 (측정 {stolen_elapsed:.2f}s)", stolen_elapsed)
+            p2.wait_for_function("() => window.__stolenLog && window.__stolenLog.some(x => x.state === 'hide')", timeout=2000)
+            slog = p2.evaluate("window.__stolenLog")
+            sshow = next(x for x in slog if x["state"] == "show")
+            shide = next(x for x in slog if x["state"] == "hide")
+            stolen_elapsed = (shide["t"] - sshow["t"]) / 1000.0
+            check(2.3 <= stolen_elapsed <= 4.2, f"피해자 털림 경고가 약 2.8초 후 자동 해제 (기록 {stolen_elapsed:.2f}s)", stolen_elapsed)
             check(p2.evaluate("!document.getElementById('cabinet').classList.contains('is-stolen') && !document.getElementById('machine').classList.contains('is-stolen') && !document.querySelector('.pcard[data-seat=\"1\"]').classList.contains('is-stolen')"),
                   "피해자 is-stolen 셰이크·카드 강조 자동 해제")
             ctx2.close()
@@ -1036,6 +1225,52 @@ def main():
             po.screenshot(path=str(SHOTS / "16_optimistic_light_dashboard.png"))
             ctxo.close()
 
+            # ======================================================= C5. 3번 릴 감속 정지 — 일반 스핀(무일치) 900ms
+            print("■ C5. 3번 릴 감속 정지 — 무일치 일반 스핀 900ms · 글자 경계 틱 동기화 · 결과 지연 공개")
+            proom = "e2e_decel"
+            for cid, name in [("c1", "김철수"), ("c2", "이영희"), ("c3", "박민수"), ("c4", "최지우"), ("c5", "한지민")]:
+                api(proom, cid, "join", name=name)
+                r = api(proom, cid, "ready", ready=True)
+            check(r["room"]["phase"] == "playing", "감속 정지 확인용 방 시작")
+            ctxp = new_mobile_ctx()
+            ctxp.add_init_script("localStorage.setItem('tigerSlotClientId','c1'); localStorage.setItem('tigerSlotName','김철수');")
+            pp = ctxp.new_page()
+            pp.on("console", lambda m: errors.append("console: " + m.text) if m.type == "error" else None)
+            pp.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
+            pp.goto(f"{BASE}/?room={proom}", wait_until="domcontentloaded")
+            pp.wait_for_selector("#tutorialModal:not(.hidden)", timeout=6000)
+            pp.click("#tutClose")
+            pp.wait_for_selector("#viewGame:not(.hidden)")
+            pp.wait_for_function("() => document.getElementById('myTokens').textContent.trim() === '100'")
+            # 「김」+「영」 → 어떤 플레이어의 앞 2글자와도 일치하지 않음 → 텐션 없음 → 900ms 빠릿한 감속
+            t_queue([0.5, 0.2])  # 3번 슬롯: 무일치 프리픽스 → 항상 미스(무득)
+            pp.click("#btnAction")
+            wait_action_mode(pp, "stop1", True)
+            check(click_action_when_center(pp, 1, "김"), "일반 스핀: 1번 릴 '김' 타이밍 클릭")
+            wait_action_mode(pp, "stop2", True)
+            arm_reel3_decel_probe(pp)
+            check(click_action_when_center(pp, 2, "영"), "일반 스핀: 2번 릴 '영' 타이밍 클릭 (무일치 프리픽스 「김영」)")
+            wait_action_mode(pp, "wait3", False)
+            wait_reel3_settling(pp)
+            plain_snap = reel3_hold_snapshot(pp)
+            check("무득" not in plain_snap["banner"] and plain_snap["btnMode"] == "wait3" and plain_snap["btnDisabled"],
+                  "일반 감속 중 결과 배너·버튼 잠금 유지 (무득 결과 미리 공개 안 함)",
+                  {"banner": plain_snap["banner"], "mode": plain_snap["btnMode"], "disabled": plain_snap["btnDisabled"]})
+            check(plain_snap["myTokens"] == "95" and plain_snap["reel3Settling"],
+                  "일반 감속 중 settling 상태 · 내 토큰 95", {"tokens": plain_snap["myTokens"], "settling": plain_snap["reel3Settling"]})
+            pp.wait_for_function("() => document.getElementById('resultBanner').textContent.includes('무득')", timeout=8000)
+            plain_probe = analyze_decel_probe(read_reel3_decel(pp), 800, 1000, 5)
+            check(plain_probe["ok"], f"일반 스핀(무일치) 3번 릴 감속 정지: 약 0.9초에 걸쳐 점점 느려지며 안착 (측정 {plain_probe.get('decel_ms')}ms · 경계 {plain_probe.get('symbol_changes')}회 · 간격 {plain_probe.get('first_gap')}→{plain_probe.get('last_gap')}ms)", plain_probe)
+            check(plain_probe.get("btn_at_land") == "spin" and "무득" in str(plain_probe.get("banner_at_land")),
+                  "무득 결과·SPIN 해제도 릴 안착 프레임에 공개", plain_probe)
+            srvp = http_json(f"/__test__/room?room={proom}")["raw"]
+            srvp_me = next(p for p in srvp["players"] if p["seat"] == 0)
+            check(srvp_me["spin"]["done"] and plain_probe.get("final_center") == srvp_me["spin"]["r3"],
+                  "3번 릴 최종 안착 글자가 서버 r3와 일치", {"center": plain_probe.get("final_center"), "r3": srvp_me["spin"]["r3"]})
+            wait_action_mode(pp, "spin", True)
+            pp.screenshot(path=str(SHOTS / "17_decel_plain.png"))
+            ctxp.close()
+
             # ======================================================= D. PWA 파일
             print("■ D. PWA 파일·서비스워커")
             for path in ["/manifest.webmanifest", "/sw.js", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/apple-touch-icon.png", "/icons/icon.svg", "/icons/icon-maskable-512.png"]:
@@ -1047,10 +1282,14 @@ def main():
             man = http_json("/manifest.webmanifest")
             check(man.get("name", "").startswith("🐯 TIGER SLOT") and len(man.get("icons", [])) == 3, "매니페스트 이름·아이콘 3종")
             sw_txt = urllib.request.urlopen(BASE + "/sw.js", timeout=5).read().decode("utf-8")
-            check("const VERSION = 'v10'" in sw_txt and "tiger-slot-' + VERSION" in sw_txt, "서비스워커 캐시 버전 v10")
+            check("const VERSION = 'v11'" in sw_txt and "tiger-slot-' + VERSION" in sw_txt, "서비스워커 캐시 버전 v11")
             html_txt = urllib.request.urlopen(BASE + "/", timeout=5).read().decode("utf-8")
             check("requestAnimationFrame(drumFrame)" in html_txt and "translate3d(0, " in html_txt, "배포본 index.html에 rAF 연속 드럼 스트립 코드 포함")
             check("REEL1_STEP_MS = 580, REEL2_STEP_MS = 400, REEL3_STEP_MS = 85" in html_txt, "배포본 index.html 속도 상수 580/400/85")
+            check("REEL3_SETTLE_MS = 1150" in html_txt and "REEL3_SETTLE_SUSPENSE_MS = 1250" in html_txt and "REEL3_SETTLE_PLAIN_MS = 900" in html_txt,
+                  "배포본 index.html에 3번 릴 감속 정지 상수(기본 1150 · 텐션 1250 · 일반 900ms) 포함")
+            check("kind: 'decel3'" in html_txt and "Math.cos(b * Math.PI * 2.5)" in html_txt and "tickCell" in html_txt and "finishReveal3" in html_txt and "S.reveal3" in html_txt,
+                  "배포본 index.html에 3번 릴 감속 곡선(easeOut+미세 스프링)·경계 동기화 틱·결과 공개 보류 코드 포함")
             game_js_txt = (ROOT / "api" / "game.js").read_text(encoding="utf-8")
             check("STOP3_DELAY_MS = 600" in html_txt and "STOP3_MIN_WAIT_MS = 600" in game_js_txt, "3번 슬롯 자동 정지 600ms (클라이언트 STOP3_DELAY_MS·서버 STOP3_MIN_WAIT_MS 일치)")
             check("touch-action: manipulation" in html_txt and "optimisticSpin" in html_txt and "flushSpinQueue" in html_txt, "배포본 index.html에 0ms 낙관적 UI·순차 동기화 큐·touch-action 코드 포함")

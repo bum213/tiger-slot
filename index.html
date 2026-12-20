@@ -1563,7 +1563,11 @@
     const POLL_MS = 1500;
     /* 릴 회전 속도 — 1번(느림, 글자당 580ms)·2번(빠름, 글자당 400ms)을 타이밍으로 고르고, 3번은 랜덤 고속(85ms) */
     const REEL1_STEP_MS = 580, REEL2_STEP_MS = 400, REEL3_STEP_MS = 85;
-    const REEL_SETTLE_MS = 200; // 정지 스냅(오버슈트 + 스프링 안착) 시간
+    const REEL_SETTLE_MS = 200; // 1·2번 릴 정지 스냅(오버슈트 + 스프링 안착) 시간 — 타이밍으로 멈추므로 짧고 또렷하게
+    /* 3번 릴 감속 정지: 돌던 릴이 easeOut 감속 곡선으로 6~9칸 이상 굴러가며 천천히 멈춘 뒤 미세 스프링으로 안착 */
+    const REEL3_SETTLE_MS = 1150;           // 기본 감속 정지 시간(스릴 판정 불가 시)
+    const REEL3_SETTLE_SUSPENSE_MS = 1250;  // 1·2번 릴이 어떤 플레이어의 앞 2글자와 일치 → 한 박자 더 길게(쫄깃)
+    const REEL3_SETTLE_PLAIN_MS = 900;      // 아무 일치도 없는 일반 스핀 → 조금 더 빠릿하게
     const STOP3_DELAY_MS = 600; // 2번 STOP 이후 3번 슬롯 자동 정지까지 (api/game.js STOP3_MIN_WAIT_MS 와 일치)
 
     function load(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : v; } catch (e) { return d; } }
@@ -2006,6 +2010,7 @@
       uiRev: 0,
       stop3Timer: null,
       stop3InFlight: false,
+      reveal3: null, // 3번 릴 감속 정지가 끝날 때까지 미뤄 두는 결과 공개 보류 상태
       tickTimer: null,
       tickActive: false,
       confirmFn: null,
@@ -2461,23 +2466,61 @@
     }
 
     /* ============================================================ 상태 반영 */
+    function spinRevealKey(you) {
+      const spin = you && you.spin;
+      if (!spin || !spin.done) return '';
+      return [you.seat, spin.startedAt || 0, spin.r3 || ''].join('|');
+    }
+    /** 3번 릴 감속 정지가 끝나 r3에 박히면, 그동안 미뤄 둔 결과 로그·연출·배너·버튼 해제를 한 번에 공개합니다. */
+    function finishReveal3() {
+      if (!S.reveal3) return;
+      S.reveal3 = null;
+      if (S.data) {
+        processLog(S.data.room.log, false);
+        afterApply(S.data, false);
+      }
+      bumpUiRev();
+      render();
+    }
     function apply(j) {
       S.clockOffset = j.serverTime - Date.now();
+      const prev = S.data;
+      const spin = j && j.you && j.you.spin;
+      const newKey = spinRevealKey(j && j.you);
+      let defer = false;
+      if (S.reveal3) {
+        if (newKey && S.reveal3.key === newKey) {
+          defer = true; // 3번 릴이 아직 감속 중 → 보류 유지
+        } else {
+          // 방 전환·리셋·새 게임 등으로 보류가 무효화됨: 미뤄 둔 로그는 연출 없이 소비합니다.
+          if (S.initial && j.room && Array.isArray(j.room.log)) j.room.log.forEach(function (e) { S.logSeen.add(e.id); });
+          S.reveal3 = null;
+        }
+      }
+      if (!S.reveal3 && newKey && prev && prev.you && prev.you.spin && !prev.you.spin.done && prev.you.spin.step === 3) {
+        const anim3 = S.reelAnim[3];
+        if (anim3 && anim3.mode === 'spin') {
+          // 내 3번 릴이 돌고 있는 동안 결과가 도착 → 감속 정지가 끝날 때까지 연출·배너·버튼을 보류합니다.
+          S.reveal3 = { key: newKey, prev: prev, at: nowMs(), dur: reel3DecelMs(j.room, spin) };
+          defer = true;
+        }
+      }
       S.data = j;
       S.rev = j.room.rev;
-      processLog(j.room.log);
-      afterApply(j);
+      processLog(j.room.log, defer);
+      afterApply(j, defer);
       render();
       scheduleStop3();
     }
 
-    function processLog(log) {
+    function processLog(log, defer) {
       log = log || [];
       if (!S.initial) {
         log.forEach(function (e) { S.logSeen.add(e.id); });
         S.feedMax = log.length ? log[0].id : 0;
         return;
       }
+      if (defer) return; // 3번 릴 감속 정지 중: 결과 로그(잭팟·뺏기·미스·우승)는 릴이 박힌 뒤에 처리
       const fresh = log.filter(function (e) { return !S.logSeen.has(e.id); }).sort(function (a, b) { return a.id - b.id; });
       for (const e of fresh) {
         S.logSeen.add(e.id);
@@ -2513,7 +2556,7 @@
       }
     }
 
-    function afterApply(j) {
+    function afterApply(j, deferEnded) {
       const room = j.room;
       // 1) 게임 시작 → 튜토리얼 자동 표시 (게임 startedAt 기준 1회)
       if (room.phase === 'playing' && room.startedAt) {
@@ -2523,13 +2566,15 @@
           if (!Modal.isOpen('tutorialModal')) Modal.open('tutorialModal');
         }
       }
-      // 2) 게임 종료 → 결과 모달
+      // 2) 게임 종료 → 결과 모달 (3번 릴 감속 정지 중에는 안착 후에 엽니다)
       if (room.phase === 'ended') {
-        const key = roomCode + ':' + room.gameNo + ':' + room.endedAt;
-        if (S.endedKey !== key) {
-          S.endedKey = key;
-          renderEndedModal();
-          Modal.open('endedModal');
+        if (!deferEnded) {
+          const key = roomCode + ':' + room.gameNo + ':' + room.endedAt;
+          if (S.endedKey !== key) {
+            S.endedKey = key;
+            renderEndedModal();
+            Modal.open('endedModal');
+          }
         }
       } else if (room.phase === 'lobby') {
         if (S.endedKey) {
@@ -2738,30 +2783,69 @@
           more = true;
         } else if (st.mode === 'settle') {
           const stl = st.settle;
-          const u = Math.max(0, Math.min(1, (now - stl.t0) / REEL_SETTLE_MS));
+          const u = Math.max(0, Math.min(1, (now - stl.t0) / stl.dur));
           let s;
-          if (u < stl.phaseA) {
-            const a = u / stl.phaseA;
-            s = stl.from + (stl.over - stl.from) * (1 - Math.pow(1 - a, 3));
-          } else {
-            const b = (u - stl.phaseA) / (1 - stl.phaseA);
-            s = stl.over + (stl.to - stl.over) * (1 - Math.pow(1 - b, 2));
-          }
-          applyDrumOffset(st, s);
-          if (u >= 1) {
-            applyDrumOffset(st, stl.to);
-            delete S.reelAnim[k];
-            const symEl = $('sym' + k);
-            if (st.reelEl) {
-              st.reelEl.classList.remove('settling');
-              st.reelEl.dataset.center = st.target;
+          if (stl.kind === 'decel3') {
+            if (u < stl.phaseA) {
+              const a = u / stl.phaseA;
+              // easeOut 감속 주행: 릴 회전 속도를 이어받아 굴러가다 끝으로 갈수록 미끄러지듯 느려집니다.
+              s = stl.from + (stl.over - stl.from) * (1 - Math.pow(1 - a, stl.power));
+            } else {
+              const b = (u - stl.phaseA) / (1 - stl.phaseA);
+              // 미세 스프링 안착: 살짝 지나친 over에서 감쇠 진동하며 정확히 목표 셀(to)에 박힙니다.
+              s = stl.to + (stl.over - stl.to) * Math.pow(1 - b, 2) * Math.cos(b * Math.PI * 2.5);
             }
-            if (symEl) {
-              symEl.textContent = st.target;
-              schedulePop(symEl);
+            applyDrumOffset(st, s);
+            // 글자 경계를 지날 때마다 'tick' — 감속과 동기화된 tick-tick... tick... THUNK
+            const cell = Math.round(2 * st.n - s / st.pitch);
+            if (cell !== stl.tickCell) {
+              stl.tickCell = cell;
+              const cur = st.arr[mod(cell, st.n)];
+              st.cur = cur;
+              if (st.reelEl) st.reelEl.dataset.center = cur;
+              if (!document.hidden) Sound.sfx.tick();
+            }
+            if (u >= 1) {
+              applyDrumOffset(st, stl.to);
+              delete S.reelAnim[k];
+              const symEl = $('sym' + k);
+              if (st.reelEl) {
+                st.reelEl.classList.remove('settling');
+                st.reelEl.dataset.center = st.target;
+              }
+              if (symEl) {
+                symEl.textContent = st.target;
+                schedulePop(symEl);
+              }
+              if (!document.hidden) Sound.sfx.clack(); // 'THUNK' — 마지막 릴이 박히는 소리
+              finishReveal3(); // 3번 릴 안착 → 미뤄 둔 결과 연출·배너·버튼 공개
+            } else {
+              more = true;
             }
           } else {
-            more = true;
+            if (u < stl.phaseA) {
+              const a = u / stl.phaseA;
+              s = stl.from + (stl.over - stl.from) * (1 - Math.pow(1 - a, 3));
+            } else {
+              const b = (u - stl.phaseA) / (1 - stl.phaseA);
+              s = stl.over + (stl.to - stl.over) * (1 - Math.pow(1 - b, 2));
+            }
+            applyDrumOffset(st, s);
+            if (u >= 1) {
+              applyDrumOffset(st, stl.to);
+              delete S.reelAnim[k];
+              const symEl = $('sym' + k);
+              if (st.reelEl) {
+                st.reelEl.classList.remove('settling');
+                st.reelEl.dataset.center = st.target;
+              }
+              if (symEl) {
+                symEl.textContent = st.target;
+                schedulePop(symEl);
+              }
+            } else {
+              more = true;
+            }
           }
         }
       }
@@ -2805,25 +2889,53 @@
       applyDrumOffset(st, 0);
       ensureDrumLoop();
     }
-    /** 정지 스냅: 현재 위치에서 목표 글자 셀까지 가장 가까운 거리로 굴러가 오버슈트 후 안착합니다. */
+    /** 3번 릴 감속 정지 시간: 내/남의 이름 앞 2글자와 일치하면 한 박자 더 길게(쫄깃), 아무 일치도 없으면 900ms. */
+    function reel3DecelMs(room, spin) {
+      const prefix = String((spin && spin.r1) || '') + String((spin && spin.r2) || '');
+      if (prefix.length < 2 || !room || !Array.isArray(room.players)) return REEL3_SETTLE_MS;
+      const hit = activeList(room).some(function (p) { return chars3(p.name).slice(0, 2).join('') === prefix; });
+      return hit ? REEL3_SETTLE_SUSPENSE_MS : REEL3_SETTLE_PLAIN_MS;
+    }
+    /** 정지 스냅: 현재 위치에서 목표 글자 셀까지 가장 가까운 거리로 굴러가 오버슈트 후 안착합니다.
+     *  1·2번은 200ms 기계식 스냅, 3번(k===3)은 돌던 관성을 이어 받아 6~9칸 이상 굴러가며
+     *  easeOut 감속(기본 quart) → 살짝 지나친 뒤 미세 스프링으로 안착하는 카지노식 감속 정지입니다. */
     function startReelSettle(k, st, symbol) {
       const reel = $('reel' + k);
       const n = st.n, pitch = st.pitch;
       const jC = 2 * n - st.s / pitch; // 연속 중앙 셀 인덱스
       let idx = st.arr.indexOf(symbol);
       if (idx < 0) idx = 0;
-      const jt = idx + Math.round((jC - idx) / n) * n; // 가장 가까운 같은 글자 셀
-      const dist = (jC - jt) * pitch; // 부호 있는 px: +면 드럼이 아래로 더 굴러감
-      const overPx = dist === 0 ? 4 : Math.sign(dist) * Math.min(9, Math.max(2.5, Math.abs(dist) * 0.12));
+      const jNear = idx + Math.round((jC - idx) / n) * n; // 가장 가까운 같은 글자 셀
       st.mode = 'settle';
       st.target = symbol;
-      st.settle = {
-        t0: drumNow(),
-        phaseA: 0.6,
-        from: st.s,
-        to: st.s + dist,
-        over: st.s + dist + overPx,
-      };
+      if (k === 3) {
+        // 목표 글자 셀까지 최소 6칸 이상 앞으로 굴러간 뒤 멈춥니다(스트립 길이에 따라 6~n+5칸).
+        let cells = jC - jNear;
+        while (cells < 6) cells += n;
+        const to = st.s + cells * pitch;
+        const overPx = Math.min(9, Math.max(4, pitch * 0.12));
+        const dur = reel3DecelMs(S.data && S.data.room, S.data && S.data.you && S.data.you.spin);
+        const phaseA = 0.82; // 앞 82%는 감속 주행(easeOut), 뒤 18%는 미세 스프링 안착
+        const T = phaseA * dur / 1000; // 감속 주행 시간(초)
+        const L = (to + overPx) - st.s; // 주행 거리(px)
+        // easeOutQuart(지수 4)가 기본. 다만 거리가 길 때 시작 속도가 회전 속도보다
+        // 1.75배 넘게 튀지 않도록 지수를 자동으로 낮춰(최소 1.35) 매끈하게 이어 붙입니다.
+        let power = 4;
+        const vSpin = st.speed || (pitch * 1000 / REEL3_STEP_MS);
+        if (4 * L / T > vSpin * 1.75) power = Math.max(1.35, 1.75 * vSpin * T / L);
+        st.settle = {
+          kind: 'decel3', t0: drumNow(), dur: dur, phaseA: phaseA,
+          from: st.s, to: to, over: to + overPx, power: power,
+          tickCell: Math.round(jC),
+        };
+      } else {
+        const dist = (jC - jNear) * pitch; // 부호 있는 px: +면 드럼이 아래로 더 굴러감
+        const overPx = dist === 0 ? 4 : Math.sign(dist) * Math.min(9, Math.max(2.5, Math.abs(dist) * 0.12));
+        st.settle = {
+          kind: 'snap', t0: drumNow(), dur: REEL_SETTLE_MS, phaseA: 0.6,
+          from: st.s, to: st.s + dist, over: st.s + dist + overPx,
+        };
+      }
       if (reel) reel.classList.add('settling');
       ensureDrumLoop();
     }
@@ -2848,9 +2960,11 @@
         return;
       }
       if (mode === 'stopped' && canSettle) {
-        // 회전 중이던 드럼을 목표 글자로 기계적으로 스냅(오버슈트 + 스프링 안착)
-        reel.dataset.center = symbol;
-        symEl.textContent = symbol; // 안착 중에는 opacity 0으로 숨겨 두고, 스냅이 끝나면 pop 애니메이션으로 드러냄
+        // 회전 중이던 드럼을 목표 글자로 스냅(1·2번) 또는 감속 정지(3번)
+        if (k !== 3) {
+          reel.dataset.center = symbol;
+          symEl.textContent = symbol; // 안착 중에는 opacity 0으로 숨겨 두고, 스냅이 끝나면 pop 애니메이션으로 드러냄
+        }
         symEl.classList.remove('pop');
         let idx = arr.indexOf(symbol);
         if (idx < 0) idx = n - 1;
@@ -2903,16 +3017,22 @@
 
     function renderGame(room, you) {
       const now = serverNow();
-      const spin = you.spin;
-      maybePlayTensionChime(room, you, spin);
+      const liveSpin = you.spin;
+      maybePlayTensionChime(room, you, liveSpin);
+      // 3번 릴 감속 정지 보류 중에는 결과가 도착한 서버 상태(S.data)는 그대로 두고,
+      // 리더보드·배너·버튼·내 토큰·피드만 결과 직전 스냅샷으로 보여 결과 공개를 미룹니다.
+      const hold = (S.reveal3 && liveSpin && liveSpin.done && S.reveal3.key === spinRevealKey(you)) ? S.reveal3 : null;
+      const viewRoom = hold ? hold.prev.room : room;
+      const viewYou = hold ? hold.prev.you : you;
+      const spin = viewYou.spin;
 
       // ---- leaderboard
       const stealFxActive = !!(S.stealFx && (nowMs() - S.stealFx.at) < 1500);
       const stolenActive = !!(S.stolenUntil && nowMs() < S.stolenUntil);
-      const sorted = room.players.slice().sort(function (a, b) { return (b.tokens - a.tokens) || (a.seat - b.seat); });
+      const sorted = viewRoom.players.slice().sort(function (a, b) { return (b.tokens - a.tokens) || (a.seat - b.seat); });
       const cardsHtml = sorted.map(function (p, i) {
         const medal = ['🥇', '🥈', '🥉'][i] || String(i + 1);
-        const isMe = p.seat === you.seat;
+        const isMe = p.seat === viewYou.seat;
         let badge;
         if (p.status === 'playing') badge = '<span class="p-badge playing">PLAYING</span>';
         else if (p.status === 'gameover') badge = '<span class="p-badge over">💀 GAME OVER</span>';
@@ -2943,14 +3063,14 @@
         $('cards').innerHTML = cardsHtml;
       }
 
-      // ---- reels
-      if (!spin) { S.reelUi = {}; }
+      // ---- reels (실제 서버 상태 기준: 3번 릴은 결과가 도착해도 감속 정지가 끝날 때까지 굴러갑니다)
+      if (!liveSpin) { S.reelUi = {}; }
       let m1 = 'idle', m2 = 'idle', m3 = 'idle', r1 = null, r2 = null, r3 = null;
-      if (spin) {
-        if (spin.done) { m1 = m2 = m3 = 'stopped'; r1 = spin.r1; r2 = spin.r2; r3 = spin.r3; }
-        else if (spin.step === 1) { m1 = 'spinning'; }
-        else if (spin.step === 2) { m1 = 'stopped'; r1 = spin.r1; m2 = 'spinning'; }
-        else { m1 = 'stopped'; r1 = spin.r1; m2 = 'stopped'; r2 = spin.r2; m3 = 'spinning'; }
+      if (liveSpin) {
+        if (liveSpin.done) { m1 = m2 = m3 = 'stopped'; r1 = liveSpin.r1; r2 = liveSpin.r2; r3 = liveSpin.r3; }
+        else if (liveSpin.step === 1) { m1 = 'spinning'; }
+        else if (liveSpin.step === 2) { m1 = 'stopped'; r1 = liveSpin.r1; m2 = 'spinning'; }
+        else { m1 = 'stopped'; r1 = liveSpin.r1; m2 = 'stopped'; r2 = liveSpin.r2; m3 = 'spinning'; }
       }
       setReel(1, m1, r1, room);
       setReel(2, m2, r2, room);
@@ -2959,13 +3079,13 @@
       // ---- overlay (내 상태)
       const ov = $('reelOverlay');
       let ovClass, ovHtml;
-      if (you.status === 'gameover') {
+      if (viewYou.status === 'gameover') {
         ovClass = 'reel-overlay over';
         ovHtml = '💀 GAME OVER<small>토큰 0개 — 다음 게임에서 다시!</small>';
-      } else if (you.status === 'winner') {
+      } else if (viewYou.status === 'winner') {
         ovClass = 'reel-overlay win';
-        ovHtml = '🏆 WINNER!<small>' + fmt(you.tokens) + ' 🐯' + (you.tokens >= WIN_TOKENS ? ' · 30,000 달성!' : ' 최종 우승!') + '</small>';
-      } else if (room.phase === 'ended') {
+        ovHtml = '🏆 WINNER!<small>' + fmt(viewYou.tokens) + ' 🐯' + (viewYou.tokens >= WIN_TOKENS ? ' · 30,000 달성!' : ' 최종 우승!') + '</small>';
+      } else if (viewRoom.phase === 'ended') {
         ovClass = 'reel-overlay';
         ovHtml = '🏁 END<small>게임이 끝났어요</small>';
       } else {
@@ -2980,7 +3100,7 @@
       }
 
       // ---- banner
-      const bi = bannerInfo(room, you);
+      const bi = bannerInfo(viewRoom, viewYou);
       const banner = $('resultBanner');
       const bannerKey = bi.cls + '|' + bi.text;
       if (S.bannerKey !== bannerKey) {
@@ -3005,11 +3125,12 @@
         actionAria = '2번 슬롯 STOP — 지금 중앙 글자로 고정';
       } else if (spinning) {
         actionMode = 'wait3'; actionDisabled = true;
-        actionMain = '🔒 3번 랜덤 정지 중…'; actionSub = '3번 글자는 멈출 수 없어요';
-        actionAria = '3번 슬롯 랜덤 정지 중';
+        actionMain = '🔒 3번 랜덤 정지 중…';
+        actionSub = hold ? '감속 정지! 결과 공개 임박…' : '3번 글자는 멈출 수 없어요';
+        actionAria = hold ? '3번 슬롯 감속 정지 중 — 결과 공개 임박' : '3번 슬롯 랜덤 정지 중';
       } else {
         actionMode = 'spin';
-        const canSpin = room.phase === 'playing' && you.status === 'playing' && you.tokens >= SPIN_COST && !S.busy;
+        const canSpin = viewRoom.phase === 'playing' && viewYou.status === 'playing' && viewYou.tokens >= SPIN_COST && !S.busy;
         actionDisabled = !canSpin;
         actionMain = 'SPIN'; actionSub = '-5 🐯';
         actionAria = 'SPIN — 5 타이거토큰 사용해 시작';
@@ -3029,14 +3150,14 @@
         S.keepActionFocus = false;
         try { btnAction.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
       }
-      const myTokensText = fmt(you.tokens);
+      const myTokensText = fmt(viewYou.tokens);
       if (S.myTokensText !== myTokensText) {
         S.myTokensText = myTokensText;
         $('myTokens').textContent = myTokensText;
       }
 
       // ---- feed
-      const log = (room.log || []).slice(0, 40);
+      const log = (viewRoom.log || []).slice(0, 40);
       let feedHtml;
       if (!log.length) {
         feedHtml = '<div class="feed-empty">아직 소식이 없어요 — 첫 SPIN을 날려 보세요! 🎰</div>';
@@ -3055,8 +3176,8 @@
         $('feed').innerHTML = feedHtml;
       }
 
-      // ---- tick sound
-      updateTick(spinning && room.phase === 'playing');
+      // ---- tick sound (감속 정지 중에는 고정 85ms 틱 대신 글자 경계마다 동기화된 틱을 냅니다)
+      updateTick(spinning && viewRoom.phase === 'playing' && !hold);
     }
 
     function updateTick(active) {
@@ -3219,6 +3340,7 @@
       S.spinQueue.length = 0;
       S.uiRev = 0;
       clearTimeout(S.stop3Timer);
+      S.reveal3 = null;
       updateTick(false);
       dismissJackpotCelebration();
       dismissRivalJackpot();
