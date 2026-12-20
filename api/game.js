@@ -21,7 +21,7 @@ const WIN_TOKENS = 30000;      // 이 토큰에 도달하는 즉시 최종 우�
 const ROOM_TTL_SEC = 60 * 60 * 24;   // 방 문서 보관 24시간
 const LOG_MAX = 80;                  // 활동 피드 보관 개수
 const SPIN_TIMEOUT_MS = 40000;       // STOP을 누르지 않으면 서버가 자동 진행
-const STOP3_MIN_WAIT_MS = 600;       // 2번 STOP 이후 3번 슬롯 최소 대기(약 0.6초)
+const STOP3_MIN_WAIT_MS = 300;       // 2번 STOP 이후 3번 슬롯 최소 대기(약 0.3초) — 클라이언트 STOP3_DELAY_MS 와 일치
 const AUTO_STOP3_MS = 2500;          // 클라이언트가 끊겨도 서버가 3번 슬롯 자동 정지
 
 const MISS_SYMBOLS = ['🐯', '💎', '🍒', '🔔', '⭐', '🍀'];

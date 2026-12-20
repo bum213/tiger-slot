@@ -113,6 +113,7 @@ def click_action_when_center(page, reel_k, target, timeout=6000):
                 const tClick = performance.now();
                 window.__settleLog = log;
                 window.__settleReel = reelK;
+                window.__lastActionClickAt = tClick; // STOP 2 클릭 → 3번 릴 안착까지 총 시간 측정용
                 const rec = () => {
                   const tr = strip ? strip.style.transform : '';
                   const m = /translate3d\(\s*0(?:px)?\s*,\s*(-?[\d.]+)px/.exec(tr || '');
@@ -207,8 +208,32 @@ def analyze_settle(log, pitch):
     }
 
 
-def analyze_reel3_log(log, pitch):
+def unwrap_log(log, pitch, cycle_h=None):
+    """mod(cycle) 접기로 스트립 translate 값이 cycle 만큼 되돌아가는 프레임을 이어 붙여(unwrap)
+    연속 이동값으로 만든 로그 사본. cycle_h 를 모르면 cycle = pitch × (정수) 대신 자동으로 찾습니다."""
+    out = []
+    add = 0.0
+    prev = None
+    for x in log:
+        y = dict(x)
+        if y.get("v") is not None:
+            if prev is not None:
+                drop = prev - y["v"]
+                if cycle_h:
+                    if drop > cycle_h * 0.5:
+                        add += cycle_h
+                elif drop > pitch * 3:
+                    # cycle_h 미지정: 드롭 크기에서 cycle(정수×pitch)을 추정
+                    add += round(drop / pitch) * pitch
+            prev = y["v"]
+            y["v"] = y["v"] + add
+        out.append(y)
+    return out
+
+
+def analyze_reel3_log(log, pitch, cycle_h=None):
     """3번 릴: 빠른 연속 회전 → 서버 지정 글자로 감속 정지(easeOut v0 일치 + 3~4px 미세 오버슈트 → smoothstep 단일 복귀) 후 정확한 셀에 안착."""
+    log = unwrap_log(log, pitch, cycle_h)
     spin_vals = [x["v"] for x in log if x["spinning"] and x["v"] is not None]
     distinct_spin = len(set(round(v, 2) for v in spin_vals))
     saw_settling = any(x["settling"] for x in log)
@@ -245,7 +270,7 @@ def analyze_reel3_log(log, pitch):
             over = max(past)
             ip = past.index(over)
             reversed_ok = any(abs(v - final) < 0.05 for v in settle_vals[ip + 1:]) or abs(settle_vals[-1] - final) < 0.05
-    ok = bool(distinct_spin >= 8 and saw_settling and ended and aligned and over is not None and over >= 0.5 and reversed_ok)
+    ok = bool(distinct_spin >= 6 and saw_settling and ended and aligned and over is not None and over >= 0.5 and reversed_ok)
     return {
         "ok": ok, "spin_unique": distinct_spin, "saw_settling": saw_settling, "ended": ended,
         "aligned": aligned, "overshoot_px": None if over is None else round(over, 2),
@@ -255,18 +280,61 @@ def analyze_reel3_log(log, pitch):
     }
 
 
+def analyze_reel3_cells(log, expect_r3):
+    """3번 릴 스트립 셀 분석(v13):
+    - 모든 settling 프레임에서 스트립의 중앙 셀이 DOM 복사본 범위(0..5n-1) 안에 있고 글자가 그려져 있음(무한 드럼 — 바닥나 빈칸 없음)
+    - 안착 직전 마지막 settling 프레임에서 중앙 셀에 실제로 그려진 글자와 dataset.center 가 최종 결과 글자(r3)와
+      같아, settling 해제 순간 다른 글자가 튀는 교체(swap)가 없음."""
+    settling = [x for x in log if x.get("settling")]
+    oob = [x for x in settling if x.get("cellIdx") is None or x["cellIdx"] < 0 or x["cellIdx"] >= (x.get("stripLen") or 0)
+           or x.get("cellSym") is None]
+    centers = []
+    for x in settling:
+        c = x.get("center")
+        if not centers or centers[-1] != c:
+            centers.append(c)
+    last = settling[-1] if settling else None
+    ok = bool(len(settling) >= 3 and not oob
+              and last and last.get("cellSym") == expect_r3 and last.get("center") == expect_r3
+              and centers and centers[-1] == expect_r3 and log[-1].get("center") == expect_r3)
+    return {
+        "ok": ok, "settling_frames": len(settling), "oob_frames": len(oob),
+        "last_cell_sym": last.get("cellSym") if last else None,
+        "last_cell_idx": last.get("cellIdx") if last else None,
+        "strip_len": last.get("stripLen") if last else None,
+        "centers": centers,
+    }
+
+
 def arm_reel3_decel_probe(page):
     """3번 릴 감속 정지 프로브: settling 시작 → 안착(settling 해제·stopped)까지 시간과
-    감속 중 중앙 글자(dataset.center)가 바뀌는 시각을 window.__decelProbe 에 기록합니다."""
+    감속 중 중앙 글자(dataset.center)가 바뀌는 시각, 프레임별 스트립 이동값, 안착 직전 마지막 settling 프레임의
+    중앙 글자를 window.__decelProbe 에 기록합니다."""
     page.evaluate("""() => {
         const reel = document.getElementById('reel3');
+        const strip = document.getElementById('strip3');
         const t0 = performance.now();
         window.__decelProbe = new Promise((resolve) => {
-            let settleStart = null, lastCenter = null;
+            let settleStart = null, lastCenter = null, lastSettlingCellSym = null, lastSettlingT = null, lastSettlingCellIdx = null;
             const centers = [];
+            const series = [];
+            let maxCellIdx = -1, minCellIdx = 1e9, oob = 0, settlingFrames = 0;
+            let prevRaw = null, wrapAdd = 0;
             const tick = () => {
                 const settling = reel.classList.contains('settling');
                 const stopped = reel.classList.contains('stopped');
+                const pitch = parseFloat(reel.dataset.pitch || '56');
+                const cycle = parseFloat(reel.dataset.cycle || '0');
+                const tr = strip ? strip.style.transform : '';
+                const m = /translate3d\\(\\s*0(?:px)?\\s*,\\s*(-?[\\d.]+)px/.exec(tr || '');
+                const raw = m ? parseFloat(m[1]) : null;
+                let v = null;
+                if (raw !== null) {
+                    // mod(cycle) 접기로 스트립 값이 cycle 만큼 되돌아가는 프레임은 이어 붙여(unwrap) 연속 이동값으로 기록합니다.
+                    if (prevRaw !== null && cycle > 0 && raw < prevRaw - cycle * 0.5) wrapAdd += cycle;
+                    prevRaw = raw;
+                    v = raw + wrapAdd;
+                }
                 if (settling && settleStart === null) {
                     settleStart = performance.now();
                     lastCenter = reel.dataset.center;
@@ -276,11 +344,37 @@ def arm_reel3_decel_probe(page):
                     lastCenter = reel.dataset.center;
                     centers.push({ t: performance.now() - settleStart, c: lastCenter });
                 }
+                if (settling && raw !== null) {
+                    const t = performance.now() - settleStart;
+                    series.push({ t: t, v: v });
+                    settlingFrames++;
+                    const j = Math.round(-raw / pitch);
+                    maxCellIdx = Math.max(maxCellIdx, j);
+                    minCellIdx = Math.min(minCellIdx, j);
+                    const n = strip ? strip.children.length : 0;
+                    if (j < 0 || j >= n) oob++;
+                    if (strip && j >= 0 && j < n) {
+                        lastSettlingCellSym = strip.children[j].textContent;
+                        lastSettlingCellIdx = j;
+                        lastSettlingT = t;
+                    }
+                }
                 if (settleStart !== null && !settling && stopped) {
                     const ms = performance.now() - settleStart;
                     // 결과 공개(배너·버튼 해제)가 릴 안착과 같은 프레임인지 확인하기 위해 현재 DOM 도 함께 기록합니다.
                     const btn = document.getElementById('btnAction');
+                    const sym3 = document.getElementById('sym3');
+                    const peek3d = document.getElementById('peek3d');
+                    const belowSym = (strip && lastSettlingCellIdx != null && lastSettlingCellIdx + 1 >= 0 && lastSettlingCellIdx + 1 < strip.children.length)
+                        ? strip.children[lastSettlingCellIdx + 1].textContent : null;
+                    const clickAt = window.__lastActionClickAt;
                     resolve({ ok: true, decelMs: ms, centers: centers, center: reel.dataset.center,
+                              series: series, settlingFrames: settlingFrames, oobFrames: oob,
+                              minCellIdx: minCellIdx, maxCellIdx: maxCellIdx, stripLen: strip ? strip.children.length : 0,
+                              lastSettlingCellSym: lastSettlingCellSym, lastSettlingCellIdx: lastSettlingCellIdx, lastSettlingT: lastSettlingT,
+                              belowSym: belowSym,
+                              sym3: sym3 ? sym3.textContent : null, peek3d: peek3d ? peek3d.textContent : null,
+                              clickToLandMs: (clickAt != null) ? (performance.now() - clickAt) : null,
                               banner: document.getElementById('resultBanner').textContent,
                               btnMode: btn.dataset.mode, btnDisabled: btn.disabled });
                 }
@@ -325,9 +419,13 @@ def reel3_hold_snapshot(page):
     }""")
 
 
-def analyze_decel_probe(probe, expect_min, expect_max, min_changes=5):
-    """감속 프로브 분석: 지속 시간(ms)이 기대 범위 안이고, 감속 중 글자 경계를 여러 번 지나며
-    경계 간격이 점점 길어지는(느려지는) 흐름인지 확인합니다."""
+def analyze_decel_probe(probe, expect_min, expect_max, min_changes=4):
+    """감속 프로브 분석(v13):
+    - 지속 시간(ms)이 기대 범위 안 (무일치 ≈600ms · 앞 2글자 일치 ≈900ms)
+    - 감속 중 글자 경계를 min_changes회 이상 지나며
+    - 프레임별 스트립 이동 속도로 계산한 감속: 시작 구간 속도 대비 A구간 끝 직전 속도가 확실히 느려졌는지 확인합니다.
+    - 스트립이 복사본 범위를 벗어난 프레임(oob)이 하나도 없고, 안착·안착 직전 마지막 settling 프레임 중앙 글자가 일치하는지
+      (글자 튐 없음)를 함께 돌려줍니다."""
     if not probe or not probe.get("ok"):
         return {"ok": False, "reason": "probe timeout", "probe": probe}
     decel_ms = probe["decelMs"]
@@ -335,19 +433,50 @@ def analyze_decel_probe(probe, expect_min, expect_max, min_changes=5):
     gaps = [round(b["t"] - a["t"], 1) for a, b in zip(centers, centers[1:])]
     changes = len(centers) - 1
     dur_ok = expect_min <= decel_ms <= expect_max
-    # 마지막 글자 경계 간격이 첫 간격보다 확실히 길어야 감속(점점 느려짐)이 보입니다.
-    slowing = len(gaps) >= 2 and gaps[-1] > gaps[0] * 1.4
+    series = probe.get("series") or []
+
+    def v_at(t):
+        if t <= series[0]["t"]:
+            return series[0]["v"]
+        if t >= series[-1]["t"]:
+            return series[-1]["v"]
+        for a, b in zip(series, series[1:]):
+            if a["t"] <= t <= b["t"]:
+                dt = b["t"] - a["t"]
+                return a["v"] if dt <= 0 else a["v"] + (b["v"] - a["v"]) * (t - a["t"]) / dt
+        return series[-1]["v"]
+
+    start_speed = late_speed = None
+    slowing = False
+    if len(series) >= 6:
+        ta = min(80.0, decel_ms * 0.25)
+        start_speed = (v_at(ta) - v_at(0.0)) / (ta / 1000.0)
+        # 안착 직전 오버슈트 복귀(110ms) 전, 감속 주행(A구간)의 마지막 120ms 평균 속도
+        end_a = max(ta + 60.0, decel_ms - 110.0)
+        late_from = max(ta + 30.0, end_a - 120.0)
+        late_speed = (v_at(end_a) - v_at(late_from)) / ((end_a - late_from) / 1000.0)
+        slowing = bool(start_speed > 50 and late_speed < start_speed * 0.6)
+        start_speed, late_speed = round(start_speed, 1), round(late_speed, 1)
+    else:
+        slowing = len(gaps) >= 2 and gaps[-1] > gaps[0] * 1.25
     ok = bool(dur_ok and changes >= min_changes and slowing)
+    no_swap = bool(probe.get("lastSettlingCellSym") == probe.get("center") == probe.get("sym3"))
+    in_bounds = bool(probe.get("oobFrames") == 0 and probe.get("settlingFrames", 0) >= 3)
     return {
         "ok": ok, "decel_ms": round(decel_ms, 1), "symbol_changes": changes,
         "first_gap": gaps[0] if gaps else None, "last_gap": gaps[-1] if gaps else None,
         "gaps": gaps[:12], "final_center": probe.get("center"),
+        "start_speed": start_speed, "late_speed": late_speed, "slowing": slowing,
+        "no_swap": no_swap, "in_bounds": in_bounds, "oob_frames": probe.get("oobFrames"),
+        "last_settling_sym": probe.get("lastSettlingCellSym"), "sym3": probe.get("sym3"),
+        "peek3d": probe.get("peek3d"), "below_sym": probe.get("belowSym"), "click_to_land_ms": None if probe.get("clickToLandMs") is None else round(probe["clickToLandMs"], 1),
+        "strip_len": probe.get("stripLen"), "min_cell": probe.get("minCellIdx"), "max_cell": probe.get("maxCellIdx"),
         "banner_at_land": probe.get("banner"), "btn_at_land": probe.get("btnMode"),
     }
 
 
 def arm_reel3_log(page, ms=3000):
-    """3번 릴 rAF 프레임별 스트립 transform 기록 시작 (스핀→감속 물리 연속성 검증용)."""
+    """3번 릴 rAF 프레임별 스트립 transform 기록 시작 (스핀→감속 물리 연속성·글자 연속성 검증용)."""
     page.evaluate(
         """(ms) => {
             const reel = document.getElementById('reel3');
@@ -358,9 +487,18 @@ def arm_reel3_log(page, ms=3000):
             const rec = (ts) => {
               const tr = strip ? strip.style.transform : '';
               const m = /translate3d\\(\\s*0(?:px)?\\s*,\\s*(-?[\\d.]+)px/.exec(tr || '');
-              log.push({ t: (ts != null ? ts : performance.now()) - t0, v: m ? parseFloat(m[1]) : null,
+              const raw = m ? parseFloat(m[1]) : null;
+              const pitch = parseFloat(reel.dataset.pitch || '56');
+              let cellSym = null, cellIdx = null;
+              if (raw !== null && strip) {
+                const j = Math.round(-raw / pitch);
+                cellIdx = j;
+                if (j >= 0 && j < strip.children.length) cellSym = strip.children[j].textContent;
+              }
+              log.push({ t: (ts != null ? ts : performance.now()) - t0, v: raw,
                 spinning: reel.classList.contains('spinning'), settling: reel.classList.contains('settling'),
-                stopped: reel.classList.contains('stopped'), center: reel.dataset.center });
+                stopped: reel.classList.contains('stopped'), center: reel.dataset.center,
+                cellIdx: cellIdx, cellSym: cellSym, stripLen: strip ? strip.children.length : 0 });
               if (performance.now() - t0 < ms) requestAnimationFrame(rec);
             };
             requestAnimationFrame(rec);
@@ -369,12 +507,13 @@ def arm_reel3_log(page, ms=3000):
     )
 
 
-def analyze_reel3_motion(log, pitch):
+def analyze_reel3_motion(log, pitch, cycle_h=None):
     """3번 릴 감속 정지의 물리 연속성 검증:
     - 스핀→감속 전환(첫 감속 프레임) 속도가 회전 속도 v0(pitch*1000/85)와 연속 — 급증(>1.05×) 없음
     - 감속 주행 중 속도가 단조 감소(프레임 dt 지터 허용, 재가속 없음)
     - 끝에서 1.5~5.5px만 살짝 지나친 뒤 진동 없이 한 번만 매끄럽게 복귀(방향 전환 1회)
     """
+    log = unwrap_log(log, pitch, cycle_h)
     v0 = pitch * 1000.0 / 85.0
     idx = next((i for i, x in enumerate(log) if x["settling"] and x["v"] is not None), None)
     if idx is None or idx < 2:
@@ -431,6 +570,7 @@ def analyze_reel3_motion(log, pitch):
         "spin_med": None if spin_med is None else round(spin_med, 1), "no_surge": no_surge,
         "monotonic": monotonic, "worst_step_ratio": round(worst_ratio, 3), "dir_changes": dir_changes,
         "overshoot_px": round(overshoot, 2), "back_px": round(total_back, 2), "slowed": slowed,
+        "over_ok": over_ok, "settled": settled, "spin_ok": spin_ok, "last_dv": round(entries[-1]["v"] - entries[-2]["v"], 4), "last_settling": log[-1]["settling"],
         "first_pos_vel": round(pos_vels[0], 1) if pos_vels else None,
         "last_pos_vel": round(pos_vels[-1], 1) if pos_vels else None,
         "steps": len(steps),
@@ -673,6 +813,7 @@ def main():
             check(p1.is_visible("#reel3.spinning") and p1.is_visible("#reel3.fast"), "3번 슬롯 고속 랜덤 회전 중 (연속 드럼 rAF)")
             check(p1.evaluate("document.getElementById('reel3').dataset.drum") == "raf", "3번 릴도 rAF 연속 드럼 회전")
             # 3번 릴 기록 시작: 빠른 연속 회전 → 서버 지정 글자로 오버슈트 스프링 안착 검증
+            # (매 프레임 스트립 translate 값 + 그 프레임에 실제로 중앙 셀에 그려진 글자(cellSym)까지 기록)
             p1.evaluate("""(k) => {
                 const reel = document.getElementById('reel' + k);
                 const strip = document.getElementById('strip' + k);
@@ -682,9 +823,18 @@ def main():
                 const rec = (ts) => {
                   const tr = strip ? strip.style.transform : '';
                   const m = /translate3d\(\s*0(?:px)?\s*,\s*(-?[\d.]+)px/.exec(tr || '');
-                  log.push({ t: (ts != null ? ts : performance.now()) - t0, v: m ? parseFloat(m[1]) : null,
+                  const raw = m ? parseFloat(m[1]) : null;
+                  const pitch = parseFloat(reel.dataset.pitch || '56');
+                  let cellSym = null, cellIdx = null;
+                  if (raw !== null && strip) {
+                    const j = Math.round(-raw / pitch);
+                    cellIdx = j;
+                    if (j >= 0 && j < strip.children.length) cellSym = strip.children[j].textContent;
+                  }
+                  log.push({ t: (ts != null ? ts : performance.now()) - t0, v: raw,
                     spinning: reel.classList.contains('spinning'), settling: reel.classList.contains('settling'),
-                    stopped: reel.classList.contains('stopped'), center: reel.dataset.center });
+                    stopped: reel.classList.contains('stopped'), center: reel.dataset.center,
+                    cellIdx: cellIdx, cellSym: cellSym, stripLen: strip ? strip.children.length : 0 });
                   if (performance.now() - t0 < 2600) requestAnimationFrame(rec);
                 };
                 requestAnimationFrame(rec);
@@ -746,20 +896,29 @@ def main():
             p1.wait_for_function("() => { const l = window.__r3log; return !!(l && l.length > 0 && l[l.length - 1].t >= 2580); }", timeout=4500)
             r3log = p1.evaluate("window.__r3log")
             pitch3 = float(p1.evaluate("document.getElementById('reel3').dataset.pitch"))
-            r3 = analyze_reel3_log(r3log, pitch3)
+            cells3 = float(p1.evaluate("document.getElementById('reel3').dataset.cells"))
+            cycle3 = pitch3 * cells3
+            r3 = analyze_reel3_log(r3log, pitch3, cycle3)
             check(r3["ok"], "3번 릴: 연속 고속 회전 → 서버 지정 '희'로 감속 정지(easeOut 시작 속도 일치 + 미세 오버슈트 단일 복귀) 안착", r3)
-            r3_motion = analyze_reel3_motion(r3log, pitch3)
+            r3_motion = analyze_reel3_motion(r3log, pitch3, cycle3)
             check(r3_motion["ok"], f"3번 릴 물리 연속성: 회전→감속 속도 급증 없음(첫 감속 프레임 {r3_motion.get('first_ratio')}×v0) · 단조 감속 · {r3_motion.get('overshoot_px')}px 한 번만 복귀", r3_motion)
             check(r3_motion.get("first_ratio") is not None and r3_motion["first_ratio"] <= 1.05,
                   f"3번 릴 감속 시작 속도 연속: 첫 감속 프레임 {r3_motion.get('first_vel')}px/s ≤ 회전 속도 {r3_motion.get('v0')}px/s × 1.05 (비율 {r3_motion.get('first_ratio')})", r3_motion)
             check(r3_motion.get("monotonic") and r3_motion.get("dir_changes") == 1 and 1.5 <= (r3_motion.get("overshoot_px") or 0) <= 5.5,
                   f"3번 릴 안착: 속도 단조 감소({r3_motion.get('first_pos_vel')}→{r3_motion.get('last_pos_vel')}px/s) · {r3_motion.get('overshoot_px')}px 오버슈트 · 진동 없이 1회 복귀(방향 전환 {r3_motion.get('dir_changes')}회)", r3_motion)
-            r3_probe = analyze_decel_probe(read_reel3_decel(p1), 1300, 1750, 5)
-            check(r3_probe["ok"], f"3번 릴 감속 정지: 2매치(쇼맨십) 프리픽스 「이영」 → 약 1.4~1.66초에 걸쳐 점점 느려지며 안착 (측정 {r3_probe.get('decel_ms')}ms · 경계 {r3_probe.get('symbol_changes')}회 · 간격 {r3_probe.get('first_gap')}→{r3_probe.get('last_gap')}ms)", r3_probe)
+            r3_cells = analyze_reel3_cells(r3log, "희")
+            check(r3_cells["ok"], f"3번 릴 무한 드럼·글자 튐 없음: settling {r3_cells['settling_frames']}프레임 모두 스트립 범위 안(벗어남 {r3_cells['oob_frames']}회, 스트립 {r3_cells['strip_len']}칸) · 안착 직전 마지막 프레임 중앙 셀 글자 '{r3_cells['last_cell_sym']}' = 최종 '희' (교체 없음)", r3_cells)
+            r3_probe_raw = read_reel3_decel(p1)
+            r3_probe = analyze_decel_probe(r3_probe_raw, 800, 1000, 4)
+            check(r3_probe["ok"], f"3번 릴 감속 정지: 2매치(쫄깃·4~5칸) 프리픽스 「이영」 → 약 900ms에 걸쳐 점점 느려지며 안착 (측정 {r3_probe.get('decel_ms')}ms · 경계 {r3_probe.get('symbol_changes')}회 · 속도 {r3_probe.get('start_speed')}→{r3_probe.get('late_speed')}px/s)", r3_probe)
             check(r3_probe.get("btn_at_land") == "spin" and "뺏기" in str(r3_probe.get("banner_at_land")),
                   "결과 공개는 릴이 박히는 순간 — 안착 프레임에 버튼 SPIN 해제·결과 배너 표시", r3_probe)
-            check(r3["decel_ms"] is not None and 1300 <= r3["decel_ms"] <= 1750 and r3["settle_symbols"] >= 6,
-                  f"3번 릴 감속 주행 시간 {r3['decel_ms']}ms · 감속 중 글자 경계 {r3['settle_symbols']}칸 통과", r3)
+            check(r3_probe.get("no_swap") and r3_probe.get("in_bounds"),
+                  f"3번 릴 감속 프로브: 스트립 범위 이탈 0회 · 안착 직전 settling 프레임 중앙 글자 '{r3_probe.get('last_settling_sym')}' = #sym3 '{r3_probe.get('sym3')}' (튐 없음)", r3_probe)
+            check(r3_probe.get("click_to_land_ms") is not None and 1000 <= r3_probe["click_to_land_ms"] <= 1500,
+                  f"STOP 2 클릭 → 3번 릴 안착까지 총 시간이 짧아짐(0.3초 자동 정지 + 0.9초 감속 ≈ 1.25s): 측정 {r3_probe.get('click_to_land_ms')}ms", r3_probe)
+            check(r3["decel_ms"] is not None and 800 <= r3["decel_ms"] <= 1000 and 4 <= r3["settle_symbols"] <= 7,
+                  f"3번 릴 감속 주행 시간 {r3['decel_ms']}ms · 감속 중 글자 경계 {r3['settle_symbols']}칸 통과(4~5칸)", r3)
             check(p1.evaluate("document.getElementById('reel3').dataset.center") == "희" and not p1.evaluate("document.getElementById('reel3').classList.contains('settling')"), "3번 릴 안착 완료, 중앙 고정 글자 dataset.center = '희'")
             check(p1.inner_text("#myTokens").strip() == "115", "뺏기: 내 토큰 95-5+20 = 115")
             check("이영희에게서 +20" in p1.inner_text("#resultBanner"), "결과 배너: 이영희에게서 +20 뺏기")
@@ -869,8 +1028,10 @@ def main():
                   "잭팟 감속 중 내 토큰·카드는 아직 110 (+10,000 미반영)", {"tokens": jp_snap["myTokens"], "card": jp_snap["meCard"]})
             check("잭팟" not in jp_snap["feed"], "잭팟 감속 중 라이브 피드에도 스포일러 없음", jp_snap["feed"][-120:])
             p1.wait_for_function("() => document.getElementById('resultBanner').textContent.includes('잭팟')", timeout=8000)
-            jp_probe = analyze_decel_probe(read_reel3_decel(p1), 1300, 1750, 5)
-            check(jp_probe["ok"], f"잭팟 감속 정지: 「김철」 프리픽스 → 약 1.4~1.66초에 걸쳐 점점 느려지며 안착 (측정 {jp_probe.get('decel_ms')}ms · 경계 {jp_probe.get('symbol_changes')}회 · 간격 {jp_probe.get('first_gap')}→{jp_probe.get('last_gap')}ms)", jp_probe)
+            jp_probe = analyze_decel_probe(read_reel3_decel(p1), 800, 1000, 4)
+            check(jp_probe["ok"], f"잭팟 감속 정지: 「김철」 프리픽스 → 약 900ms에 걸쳐 점점 느려지며 안착 (측정 {jp_probe.get('decel_ms')}ms · 경계 {jp_probe.get('symbol_changes')}회 · 속도 {jp_probe.get('start_speed')}→{jp_probe.get('late_speed')}px/s)", jp_probe)
+            check(jp_probe.get("no_swap") and jp_probe.get("in_bounds") and jp_probe.get("click_to_land_ms") is not None and 1000 <= jp_probe["click_to_land_ms"] <= 1500,
+                  f"잭팟 릴: 스트립 범위 이탈 0회 · 안착 직전 글자 '{jp_probe.get('last_settling_sym')}' = #sym3 '{jp_probe.get('sym3')}' (튐 없음) · STOP 2 → 안착 {jp_probe.get('click_to_land_ms')}ms", jp_probe)
             check(jp_probe.get("btn_at_land") == "spin" and "잭팟" in str(jp_probe.get("banner_at_land")),
                   "잭팟 연출·배너·SPIN 해제는 릴 안착 프레임에 동시에 공개", jp_probe)
             # ---- 잭팟 풀 연출: 오버레이 롤링 카운트·is-jackpot·셰이크·골드 플래시·코인 캔버스
@@ -1341,8 +1502,8 @@ def main():
             po.screenshot(path=str(SHOTS / "16_optimistic_light_dashboard.png"))
             ctxo.close()
 
-            # ======================================================= C5. 3번 릴 감속 정지 — 일반 스핀(무일치) 900ms
-            print("■ C5. 3번 릴 감속 정지 — 무일치 일반 스핀 900ms · 글자 경계 틱 동기화 · 결과 지연 공개")
+            # ======================================================= C5. 3번 릴 감속 정지 — 일반 스핀(무일치) 600ms
+            print("■ C5. 3번 릴 감속 정지 — 무일치 일반 스핀 600ms(3~4칸) · 글자 경계 틱 동기화 · 결과 지연 공개")
             proom = "e2e_decel"
             for cid, name in [("c1", "김철수"), ("c2", "이영희"), ("c3", "박민수"), ("c4", "최지우"), ("c5", "한지민")]:
                 api(proom, cid, "join", name=name)
@@ -1358,7 +1519,7 @@ def main():
             pp.click("#tutClose")
             pp.wait_for_selector("#viewGame:not(.hidden)")
             pp.wait_for_function("() => document.getElementById('myTokens').textContent.trim() === '100'")
-            # 「김」+「영」 → 어떤 플레이어의 앞 2글자와도 일치하지 않음 → 텐션 없음 → 900ms 빠릿한 감속
+            # 「김」+「영」 → 어떤 플레이어의 앞 2글자와도 일치하지 않음 → 텐션 없음 → 600ms 빠릿한 감속
             t_queue([0.5, 0.2])  # 3번 슬롯: 무일치 프리픽스 → 항상 미스(무득)
             pp.click("#btnAction")
             wait_action_mode(pp, "stop1", True)
@@ -1376,10 +1537,14 @@ def main():
             check(plain_snap["myTokens"] == "95" and plain_snap["reel3Settling"],
                   "일반 감속 중 settling 상태 · 내 토큰 95", {"tokens": plain_snap["myTokens"], "settling": plain_snap["reel3Settling"]})
             pp.wait_for_function("() => document.getElementById('resultBanner').textContent.includes('무득')", timeout=8000)
-            plain_probe = analyze_decel_probe(read_reel3_decel(pp), 1050, 1750, 4)
-            check(plain_probe["ok"], f"일반 스핀(무일치) 3번 릴 감속 정지: 약 1.1~1.66초에 걸쳐 점점 느려지며 안착 (측정 {plain_probe.get('decel_ms')}ms · 경계 {plain_probe.get('symbol_changes')}회 · 간격 {plain_probe.get('first_gap')}→{plain_probe.get('last_gap')}ms)", plain_probe)
+            plain_probe = analyze_decel_probe(read_reel3_decel(pp), 500, 700, 3)
+            check(plain_probe["ok"], f"일반 스핀(무일치) 3번 릴 감속 정지: 약 600ms에 걸쳐 3~4칸 점점 느려지며 안착 (측정 {plain_probe.get('decel_ms')}ms · 경계 {plain_probe.get('symbol_changes')}회 · 속도 {plain_probe.get('start_speed')}→{plain_probe.get('late_speed')}px/s)", plain_probe)
             check(plain_probe.get("btn_at_land") == "spin" and "무득" in str(plain_probe.get("banner_at_land")),
                   "무득 결과·SPIN 해제도 릴 안착 프레임에 공개", plain_probe)
+            check(plain_probe.get("no_swap") and plain_probe.get("in_bounds"),
+                  f"일반 감속: 스트립 범위 이탈 0회 · 안착 직전 글자 '{plain_probe.get('last_settling_sym')}' = #sym3 '{plain_probe.get('sym3')}' (튐 없음)", plain_probe)
+            check(plain_probe.get("click_to_land_ms") is not None and 800 <= plain_probe["click_to_land_ms"] <= 1150,
+                  f"STOP 2 클릭 → 3번 릴 안착 총 시간(0.3초 자동 정지 + 0.6초 감속 ≈ 0.92s): 측정 {plain_probe.get('click_to_land_ms')}ms", plain_probe)
             srvp = http_json(f"/__test__/room?room={proom}")["raw"]
             srvp_me = next(p for p in srvp["players"] if p["seat"] == 0)
             check(srvp_me["spin"]["done"] and plain_probe.get("final_center") == srvp_me["spin"]["r3"],
@@ -1388,9 +1553,64 @@ def main():
             pp.wait_for_function("() => { const l = window.__r3log; return !!(l && l.length > 0 && l[l.length - 1].t >= 2850); }", timeout=5000)
             plain_log = pp.evaluate("window.__r3log")
             plain_pitch3 = float(pp.evaluate("document.getElementById('reel3').dataset.pitch"))
-            plain_motion = analyze_reel3_motion(plain_log, plain_pitch3)
+            plain_cells3 = float(pp.evaluate("document.getElementById('reel3').dataset.cells"))
+            plain_cycle3 = plain_pitch3 * plain_cells3
+            plain_motion = analyze_reel3_motion(plain_log, plain_pitch3, plain_cycle3)
             check(plain_motion["ok"], f"일반 스핀 3번 릴 물리 연속성: 첫 감속 프레임 {plain_motion.get('first_ratio')}×v0(급증 없음) · 단조 감속 · {plain_motion.get('overshoot_px')}px 한 번만 복귀", plain_motion)
+            plain_cells_chk = analyze_reel3_cells(plain_log, srvp_me["spin"]["r3"])
+            check(plain_cells_chk["ok"], f"일반 스핀 3번 릴 무한 드럼·글자 튐 없음: settling {plain_cells_chk['settling_frames']}프레임 모두 스트립 범위 안(이탈 {plain_cells_chk['oob_frames']}회) · 마지막 settling 셀 글자 '{plain_cells_chk['last_cell_sym']}' = r3 '{srvp_me['spin']['r3']}'", plain_cells_chk)
             pp.screenshot(path=str(SHOTS / "17_decel_plain.png"))
+
+            # ======================================================= C6. 2글자 일치 근접 미스 — '그 글자에서 멈출 것 같다가'
+            print("■ C6. 3번 릴 근접 미스(아슬아슬 1칸 넘김) — 「이영」 2글자 일치 후 r3 미스 → 안착 칸 바로 앞에 '희' 배치")
+            # pickReel3: 「이영」은 이영희의 앞 2글자와 일치 → random 0.5(>=0.5) 면 미스, 다음 random 0.2 → MISS_SYMBOLS[1] = 💎
+            t_queue([0.5, 0.2])
+            pp.click("#btnAction")
+            wait_action_mode(pp, "stop1", True)
+            check(click_action_when_center(pp, 1, "이"), "근접 미스 스핀: 1번 릴 '이' 타이밍 클릭")
+            wait_action_mode(pp, "stop2", True)
+            arm_reel3_decel_probe(pp)
+            arm_reel3_log(pp)
+            check(click_action_when_center(pp, 2, "영"), "근접 미스 스핀: 2번 릴 '영' 타이밍 클릭 (이영희 앞 2글자 일치 「이영」)")
+            wait_action_mode(pp, "wait3", False)
+            check("강탈 찬스" in pp.inner_text("#resultBanner"), "근접 미스: 2매치 텐션 배너(강탈 찬스) 표시", pp.inner_text("#resultBanner"))
+            wait_reel3_settling(pp)
+            pp.wait_for_function("() => document.getElementById('resultBanner').textContent.includes('무득')", timeout=8000)
+            nm_probe = analyze_decel_probe(read_reel3_decel(pp), 800, 1000, 4)
+            check(nm_probe["ok"], f"근접 미스 감속 정지(쫄깃·4~5칸): 약 900ms 감속 (측정 {nm_probe.get('decel_ms')}ms · 경계 {nm_probe.get('symbol_changes')}회 · 속도 {nm_probe.get('start_speed')}→{nm_probe.get('late_speed')}px/s)", nm_probe)
+            check(nm_probe.get("final_center") == "💎" and nm_probe.get("sym3") == "💎",
+                  f"근접 미스: r3='💎' 안착 (#sym3 '{nm_probe.get('sym3')}' · center '{nm_probe.get('final_center')}')", nm_probe)
+            check(nm_probe.get("no_swap") and nm_probe.get("in_bounds"),
+                  f"근접 미스: 스트립 범위 이탈 0회 · 안착 직전 마지막 settling 프레임 중앙 셀 '{nm_probe.get('last_settling_sym')}' = #sym3 '{nm_probe.get('sym3')}' (튐 없음)", nm_probe)
+            check(nm_probe.get("peek3d") == "희" and nm_probe.get("below_sym") == "희",
+                  f"근접 미스: 안착 후 중앙 바로 아래 peek3d = '{nm_probe.get('peek3d')}' (이영희의 3번째 글자 '희') · 스트립 아래 칸도 '{nm_probe.get('below_sym')}'", nm_probe)
+            srvn = http_json(f"/__test__/room?room={proom}")["raw"]
+            srvn_me = next(p for p in srvn["players"] if p["seat"] == 0)
+            check(srvn_me["spin"]["done"] and srvn_me["spin"]["r3"] == "💎" and srvn_me["spin"]["outcome"] == "miss",
+                  "근접 미스: 서버 결과 r3='💎' · outcome=miss(이영희는 빼앗기지 않음)", srvn_me["spin"])
+            wait_action_mode(pp, "spin", True)
+            # r3log 는 STOP 2 클릭 전에 무장되므로, 안착 후 settling 이 빠진 정지 프레임이 2개 이상 쌓일 때까지 기다립니다.
+            pp.wait_for_function("() => { const l = window.__r3log; if (!l || l.length < 4) return false; const a = l[l.length-1], b = l[l.length-2]; return !a.settling && a.stopped && a.center === '💎' && !b.settling && b.center === '💎'; }", timeout=6000)
+            pp.wait_for_timeout(40)
+            nm_log = pp.evaluate("window.__r3log")
+            nm_pitch3 = float(pp.evaluate("document.getElementById('reel3').dataset.pitch"))
+            nm_cells3 = float(pp.evaluate("document.getElementById('reel3').dataset.cells"))
+            nm_cycle3 = nm_pitch3 * nm_cells3
+            nm_cells = analyze_reel3_cells(nm_log, "💎")
+            check(nm_cells["ok"], f"근접 미스: settling 프레임 모두 스트립 안(이탈 {nm_cells['oob_frames']}회) · 마지막 settling 셀 글자 '{nm_cells['last_cell_sym']}' = '💎' · 중앙 글자 진행 {'→'.join(str(c) for c in nm_cells['centers'])}", nm_cells)
+            check(len(nm_cells["centers"]) >= 2 and nm_cells["centers"][-2] == "희" and nm_cells["centers"][-1] == "💎",
+                  f"근접 미스 연출: 감속 중 '희'가 중앙에 와서 멈출 것처럼 보이다가 바로 한 칸 더 넘어가 '💎'에 박힘 ({nm_cells['centers'][-2:]})", nm_cells["centers"])
+            nm_motion = analyze_reel3_motion(nm_log, nm_pitch3, nm_cycle3)
+            check(nm_motion["ok"], f"근접 미스 3번 릴 물리 연속성: 첫 감속 프레임 {nm_motion.get('first_ratio')}×v0 · 단조 감속 · {nm_motion.get('overshoot_px')}px 한 번만 복귀", nm_motion)
+            check(nm_probe.get("click_to_land_ms") is not None and 1000 <= nm_probe["click_to_land_ms"] <= 1500,
+                  f"근접 미스 STOP 2 → 안착 총 시간: {nm_probe.get('click_to_land_ms')}ms (0.3초 + 0.9초)", nm_probe)
+            pp.screenshot(path=str(SHOTS / "18_near_miss.png"))
+            # 새로고침으로 회전 없이 정지 화면만 복원되는 경로에서도 같은 근접 미스 배치(peek3d='희')가 유지되는지 확인
+            pp.reload(wait_until="domcontentloaded")
+            pp.wait_for_selector("#viewGame:not(.hidden)", timeout=6000)
+            pp.wait_for_function("() => document.getElementById('sym3').textContent.trim() === '💎'", timeout=6000)
+            check(pp.inner_text("#sym3").strip() == "💎" and pp.inner_text("#peek3d").strip() == "희",
+                  f"새로고침 복원 경로에서도 근접 미스: #sym3 '💎' · 안착 칸 바로 아래 peek3d '{pp.inner_text('#peek3d').strip()}' (희)")
             ctxp.close()
 
             # ======================================================= D. PWA 파일
@@ -1404,18 +1624,20 @@ def main():
             man = http_json("/manifest.webmanifest")
             check(man.get("name", "").startswith("🐯 TIGER SLOT") and len(man.get("icons", [])) == 3, "매니페스트 이름·아이콘 3종")
             sw_txt = urllib.request.urlopen(BASE + "/sw.js", timeout=5).read().decode("utf-8")
-            check("const VERSION = 'v12'" in sw_txt and "tiger-slot-' + VERSION" in sw_txt, "서비스워커 캐시 버전 v12")
+            check("const VERSION = 'v13'" in sw_txt and "tiger-slot-' + VERSION" in sw_txt, "서비스워커 캐시 버전 v13")
             html_txt = urllib.request.urlopen(BASE + "/", timeout=5).read().decode("utf-8")
             check("requestAnimationFrame(drumFrame)" in html_txt and "translate3d(0, " in html_txt, "배포본 index.html에 rAF 연속 드럼 스트립 코드 포함")
             check("REEL1_STEP_MS = 580, REEL2_STEP_MS = 400, REEL3_STEP_MS = 85" in html_txt, "배포본 index.html 속도 상수 580/400/85")
-            check("REEL3_SETTLE_MS = 1150" in html_txt and "REEL3_SETTLE_SUSPENSE_MS = 1250" in html_txt and "REEL3_SETTLE_PLAIN_MS = 900" in html_txt,
-                  "배포본 index.html에 3번 릴 감속 정지 상수(기본 1150 · 텐션 1250 · 일반 900ms) 포함")
+            check("REEL3_SETTLE_MS = 600" in html_txt and "REEL3_SETTLE_SUSPENSE_MS = 900" in html_txt and "REEL3_SETTLE_PLAIN_MS = 600" in html_txt,
+                  "배포본 index.html에 3번 릴 감속 정지 상수(기본/일반 600ms · 텐션 900ms) 포함")
             check("kind: 'decel3'" in html_txt and "b * b * (3 - 2 * b)" in html_txt and "Math.cos(b * Math.PI * 2.5)" not in html_txt and "tickCell" in html_txt and "finishReveal3" in html_txt and "S.reveal3" in html_txt,
                   "배포본 index.html에 3번 릴 연속 감속 곡선(easeOut v0 일치 + smoothstep 단일 복귀, 다중 바운스 제거)·경계 동기화 틱·결과 공개 보류 코드 포함")
-            check("const v0 = st.speed || (pitch * 1000 / REEL3_STEP_MS)" in html_txt and "power = v0 * T / L" in html_txt and "const targetCells = (v0 * ((dur - BACK_MS) / 1000)) / (powerBase * pitch)" in html_txt and "const prevT = S.drumLastT" in html_txt,
-                  "배포본 index.html에 3번 릴 감속 시작 속도(v0) 일치·목표 칸 수·클램프 지수 보정·프레임 연속 시작 코드 포함")
+            check("const v0 = st.speed || (pitch * 1000 / REEL3_STEP_MS)" in html_txt and "let power = v0 * T / L" in html_txt and "while (cells < 0.5) cells += n" in html_txt and "const prevT = S.drumLastT" in html_txt,
+                  "배포본 index.html에 3번 릴 감속 시작 속도(v0) 일치·짧은 칸 수(3~5칸)·지수 보정·프레임 연속 시작 코드 포함")
+            check("function drumTranslate(st, s) { return mod(s, st.cycleH) - 2 * st.n * st.pitch; }" in html_txt and "arrangeReel3Strip" in html_txt and "prepareReel3Strip" in html_txt and "reel3TemptChar" in html_txt and "REEL3_MISS_SYMBOLS" in html_txt and "reel3PrefixMatchers" in html_txt,
+                  "배포본 index.html에 무한 드럼(mod cycle 래핑)·근접 미스 배치(arrangeReel3Strip/prepareReel3Strip/reel3TemptChar)·미스 심볼 6종 코드 포함")
             game_js_txt = (ROOT / "api" / "game.js").read_text(encoding="utf-8")
-            check("STOP3_DELAY_MS = 600" in html_txt and "STOP3_MIN_WAIT_MS = 600" in game_js_txt, "3번 슬롯 자동 정지 600ms (클라이언트 STOP3_DELAY_MS·서버 STOP3_MIN_WAIT_MS 일치)")
+            check("STOP3_DELAY_MS = 300" in html_txt and "STOP3_MIN_WAIT_MS = 300" in game_js_txt, "3번 슬롯 자동 정지 300ms (클라이언트 STOP3_DELAY_MS·서버 STOP3_MIN_WAIT_MS 일치)")
             check("touch-action: manipulation" in html_txt and "optimisticSpin" in html_txt and "flushSpinQueue" in html_txt, "배포본 index.html에 0ms 낙관적 UI·순차 동기화 큐·touch-action 코드 포함")
             check("@font-face" in html_txt and "font-family:'Paperlogy'" in html_txt and "Paperlogy-8ExtraBold.woff2" in html_txt and "--font-ui: 'Paperlogy'" in html_txt,
                   "배포본 index.html에 Paperlogy 웹폰트(@font-face 400~800) 적용")

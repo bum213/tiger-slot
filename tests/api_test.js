@@ -86,7 +86,7 @@ async function spinFull(room, cid, seqVals) {
   if (!r.body.ok) throw new Error('stop1 failed: ' + JSON.stringify(r.body));
   r = await post(room, cid, 'stop2');
   if (!r.body.ok) throw new Error('stop2 failed: ' + JSON.stringify(r.body));
-  await sleep(650);
+  await sleep(360);
   r = await post(room, cid, 'stop3');
   if (!r.body.ok) throw new Error('stop3 failed: ' + JSON.stringify(r.body));
   return r;
@@ -187,9 +187,10 @@ const ownMissSeq = [0.0, 0.1, 0.0, 0.5, 0.2];                     // c1 기준: 
     r = await post('jeju', 'c1', 'stop3');
     ok(r.status === 409 && r.body.error === 'too_early' && r.body.waitMs > 0, '2번 STOP 직후 STOP 3 은 409 too_early (waitMs 포함)');
 
-    await sleep(650);
+    ok(r.body.waitMs > 0 && r.body.waitMs <= 300, 'too_early waitMs 는 300ms 이하 (재시도 대기 계산용)', r.body.waitMs);
+    await sleep(360);
     r = await post('jeju', 'c1', 'stop3');
-    ok(r.body.ok && r.body.you.spin.done === true && r.body.you.spin.r3 === '💎', '약 0.6초 뒤 STOP 3 → 3번 슬롯 확정·스핀 종료(미스)');
+    ok(r.body.ok && r.body.you.spin.done === true && r.body.you.spin.r3 === '💎', '약 0.3초 뒤 STOP 3 → 3번 슬롯 확정·스핀 종료(미스)');
     ok(r.body.you.tokens === 95 && r.body.you.spin.outcome === 'miss', '미스 스핀 → 100-5=95 유지');
 
     // 잭팟: c1 김철수 자기 이름 완성
@@ -247,7 +248,7 @@ const ownMissSeq = [0.0, 0.1, 0.0, 0.5, 0.2];                     // c1 기준: 
     ok(r.body.ok && r.body.result.reel === 2 && r.body.result.char === '영' && r.body.result.chosen === true && r.body.you.spin.r2 === '영',
       'stop2 char="영" → 고른 글자 「영」 고정 (chosen=true)', r.body.result);
     ok(r.body.you.spin.step === 3 && typeof r.body.you.spin.stop2At === 'number', 'stop2 후 step 3 · 3번 랜덤 대기');
-    await sleep(850);
+    await sleep(420);
     r = await post('pick1', 'c1', 'stop3');
     ok(r.body.you.spin.outcome === 'steal' && r.body.you.spin.r1 === '이' && r.body.you.spin.r2 === '영' && r.body.you.spin.r3 === '희',
       '타이밍 선택 「이영」 → 3번 랜덤 「희」 → 「이영희」 완성', r.body.you.spin);
@@ -260,7 +261,7 @@ const ownMissSeq = [0.0, 0.1, 0.0, 0.5, 0.2];                     // c1 기준: 
     queue(0.01); // 3번 슬롯: 내 이름 앞2글자 일치 → 잭팟 10%
     r = await post('pick1', 'c1', 'stop2', { char: '철' });
     ok(r.body.result && r.body.result.char === '철' && r.body.result.chosen === true, 'stop2 char="철" → 「철」 고정');
-    await sleep(850);
+    await sleep(420);
     r = await post('pick1', 'c1', 'stop3');
     ok(r.body.you.spin.outcome === 'jackpot' && r.body.you.spin.r1 === '김' && r.body.you.spin.r2 === '철' && r.body.you.spin.r3 === '수',
       '타이밍 선택 「김철」 → 잭팟 「김철수」', r.body.you.spin);
@@ -277,7 +278,7 @@ const ownMissSeq = [0.0, 0.1, 0.0, 0.5, 0.2];                     // c1 기준: 
     ok(r.body.ok && r.body.result.chosen === false && r.body.result.char === '철',
       'stop2 잘못된 글자(첫 글자 「김」) → 랜덤 폴백 「철」 (chosen=false)', r.body.result);
     queue(0.5, 0.2); // 잭팟 아님 → 미스 심볼 💎
-    await sleep(850);
+    await sleep(420);
     r = await post('pick1', 'c1', 'stop3');
     ok(r.body.you.spin.outcome === 'miss' && r.body.you.spin.r1 === '김' && r.body.you.spin.r2 === '철' && r.body.you.spin.r3 === '💎',
       '폴백 결과 「김철」 + 미스 💎', r.body.you.spin);
@@ -291,7 +292,7 @@ const ownMissSeq = [0.0, 0.1, 0.0, 0.5, 0.2];                     // c1 기준: 
     r = await post('pick1', 'c1', 'stop2', { char: ['영'] });
     ok(r.body.result && r.body.result.chosen === false && r.body.result.char === '민', 'stop2 문자열 아닌 char → 무효 · 랜덤 폴백 「민」', r.body.result);
     queue(0.9, 0.0); // 무일치 「이민」 → 미스 심볼 🐯
-    await sleep(850);
+    await sleep(420);
     r = await post('pick1', 'c1', 'stop3');
     ok(r.body.you.spin.outcome === 'miss' && r.body.you.spin.r3 === '🐯', '무효 입력 폴백 스핀 → 미스 🐯', r.body.you.spin);
 
@@ -305,7 +306,7 @@ const ownMissSeq = [0.0, 0.1, 0.0, 0.5, 0.2];                     // c1 기준: 
     r = await post('pick1', 'c1', 'stop2', { char: '철' });
     ok(r.body.result && r.body.result.chosen === true && r.body.result.char === '철', '활성 글자 「철」은 여전히 선택 가능 (chosen=true)');
     queue(0.5, 0.2);
-    await sleep(850);
+    await sleep(420);
     r = await post('pick1', 'c1', 'stop3');
     ok(r.body.you.spin.done === true && r.body.you.spin.r1 === '김' && r.body.you.spin.r2 === '철', '게임 오버 제외 후 스핀 정상 종료', r.body.you.spin);
   }
