@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#090D16" />
-  <meta name="description" content="🎡 은진랜드 — 50만원으로 시작해 1,000만원 달성 시 우승 교환권을 받는 5인 실시간 3글자 이름 슬롯 아케이드 게임" />
+  <meta name="description" content="🎡 은진랜드 — 50만원으로 시작해 1,000만원 달성 시 우승 교환권을 받는 2~5인 실시간 3글자 이름 슬롯 아케이드 게임" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="은진랜드" />
@@ -182,6 +182,16 @@
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, .14);
     }
     .chip:active { transform: scale(.96); }
+    .chip-long { display: none; }
+    @media (min-width: 560px) { .chip-long { display: inline; } }
+    @media (max-width: 559px) {
+      .brand-sub { display: none; }
+      .brand-txt h1 { font-size: 16px; letter-spacing: .04em; }
+      .hdr-actions { gap: 4px; }
+      .hdr .chip { padding: 0 9px; font-size: 12px; height: 34px; }
+      #btnRoom { max-width: 76px; }
+      .hdr .icon-btn { width: 34px; height: 34px; }
+    }
     .icon-btn {
       width: 36px; height: 36px; border-radius: 50%; border: 1px solid rgba(255, 255, 255, .28);
       background: rgba(255, 255, 255, .10); color: #ffffff; font-size: 15px; font-weight: 800;
@@ -250,10 +260,6 @@
     .lobby-hero-txt b { font-size: 14.5px; font-weight: 800; color: var(--navy); letter-spacing: -0.02em; }
     .lobby-hero-txt span { font-size: 11.5px; font-weight: 600; color: var(--ink-3); line-height: 1.4; }
     .lobby-hero-txt span b { font-size: 11.5px; color: var(--blue); }
-    .tut-guide { display: flex; align-items: center; align-self: stretch; gap: 10px; margin: 2px 0 0; padding: 8px 10px; border-radius: 16px; background: #f4f8ff; border: 1px solid #dbe6fb; }
-    .tut-guide .mascot-avatar { border-color: #ffd678; box-shadow: 0 3px 10px rgba(29, 78, 216, .16); }
-    .tut-bubble { position: relative; flex: 1; min-width: 0; padding-left: 4px; font-size: 12.5px; font-weight: 700; color: var(--navy-2); line-height: 1.42; letter-spacing: -0.01em; }
-    .tut-bubble::before { content: ""; position: absolute; left: -6px; top: 50%; transform: translateY(-50%) rotate(45deg); width: 9px; height: 9px; background: #f4f8ff; border-left: 1px solid #dbe6fb; border-bottom: 1px solid #dbe6fb; }
     .voucher-id { display: flex; align-items: center; gap: 8px; min-width: 0; }
     .voucher-emblem { width: 42px; height: 42px; flex-shrink: 0; border-radius: 50%; overflow: hidden; background: #fff; border: 2px solid #FFE4A6; box-shadow: 0 0 0 2px rgba(255, 214, 120, .28), 0 3px 8px rgba(0, 0, 0, .28); }
     .voucher-emblem img { width: 100%; height: 100%; object-fit: cover; display: block; }
@@ -904,87 +910,61 @@
       box-shadow: 0 24px 64px rgba(11, 21, 40, .28), 0 2px 6px rgba(11, 21, 40, .08);
       animation: cardPop .28s cubic-bezier(.2, 1.35, .4, 1);
     }
-    .tut-card { position: relative; }
+    .tut-card { position: relative; padding: 16px 16px 14px; }
     .tut-close-x {
       position: absolute; top: 8px; right: 8px; z-index: 3; width: 34px; height: 34px; border-radius: 50%;
       border: 1px solid var(--line-d); background: #ffffff; color: var(--ink-3);
       font-size: 15px; font-weight: 800; line-height: 1; cursor: pointer;
     }
     .tut-close-x:active { transform: scale(.94); }
-    .tut-head { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 0 22px; }
-    .tut-top { text-align: center; font-size: 20px; line-height: 1.35; font-weight: 800; letter-spacing: -0.02em; color: var(--ink); }
+    .tut-head { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 0 28px; }
+    .tut-top { display: inline-flex; align-items: center; gap: 8px; text-align: center; font-size: 17.5px; line-height: 1.3; font-weight: 800; letter-spacing: -0.02em; color: var(--ink); }
+    .tut-top .mascot-avatar { width: 32px; height: 32px; border-width: 2px; }
+    .tut-viewport { overflow: hidden; margin: 10px 0 8px; border-radius: 20px; touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: grab; }
+    .tut-viewport:active { cursor: grabbing; }
+    .tut-track { display: flex; will-change: transform; transition: transform .3s cubic-bezier(.22, .8, .3, 1); }
+    .tut-slide {
+      flex: 0 0 100%; box-sizing: border-box; min-height: 292px;
+      display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+      gap: 4px; padding: 22px 18px 20px; border-radius: 20px;
+      background: linear-gradient(180deg, #f8fbff 0%, #eaf1ff 100%);
+      border: 1px solid #cddcf8;
+    }
+    .tut-slide .tut-emoji { font-size: 58px; line-height: 1.05; filter: drop-shadow(0 6px 12px rgba(11, 21, 40, .12)); }
+    .tut-slide .tut-kicker { margin-top: 4px; font-size: 20px; font-weight: 800; color: var(--navy-2); letter-spacing: -0.02em; }
+    .tut-slide .tut-big { font-family: var(--font-arcade); font-size: 42px; font-weight: 800; line-height: 1.12; letter-spacing: -0.03em; color: var(--blue); font-variant-numeric: tabular-nums; }
+    .tut-slide .tut-desc { margin: 8px 0 0; font-size: 18px; font-weight: 700; line-height: 1.48; color: var(--ink-2); letter-spacing: -0.015em; word-break: keep-all; }
+    .tut-slide .tut-desc b { color: var(--ink); font-weight: 800; }
+    .tut-slide .tut-desc small { display: block; margin-top: 4px; font-size: 15px; font-weight: 800; color: var(--red-d); }
+    .tut-slide.gold { background: linear-gradient(180deg, #fffaf0 0%, #ffefc7 100%); border-color: #eed296; }
+    .tut-slide.gold .tut-kicker { color: var(--amber-d); }
+    .tut-slide.gold .tut-big { color: var(--amber-d); }
+    .tut-slide.red { background: linear-gradient(180deg, #fff7f6 0%, #ffe3e0 100%); border-color: #f2b8b2; }
+    .tut-slide.red .tut-kicker, .tut-slide.red .tut-big { color: var(--red-d); }
+    .tut-slide.win { background: linear-gradient(135deg, #142a5c 0%, #1d4ed8 55%, #0b6e7c 100%); border-color: rgba(255, 214, 120, .75); }
+    .tut-slide.win .tut-kicker { color: #FFE4A6; }
+    .tut-slide.win .tut-big { color: #FFE07A; text-shadow: 0 2px 14px rgba(0, 0, 0, .3); }
+    .tut-slide.win .tut-desc { color: #EAF1FF; }
+    .tut-slide.win .tut-desc b { color: #ffffff; }
+    .tut-slide.win .tut-desc small { color: #FFC7C2; }
+    .tut-progress-row { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 2px 0 10px; }
     .tut-dots { display: flex; align-items: center; justify-content: center; gap: 6px; }
     .tut-dot {
-      width: 24px; height: 8px; padding: 0; border: 0; border-radius: 999px; background: var(--line-d); cursor: pointer;
+      width: 9px; height: 9px; padding: 0; border: 0; border-radius: 999px; background: var(--line-d); cursor: pointer;
       transition: width .18s ease, background .18s ease;
     }
-    .tut-dot.on { width: 34px; background: var(--blue); }
-    .tut-step { display: none; margin-top: 10px; }
-    .tut-step.active { display: block; animation: modalIn .16s ease-out; }
-    .tut-step-head { text-align: center; margin-bottom: 8px; }
-    .tut-step-title {
-      display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: 999px;
-      background: var(--blue-soft); color: var(--navy-2); font-size: 12px; font-weight: 800; letter-spacing: 0;
+    .tut-dot.on { width: 26px; background: var(--blue); }
+    .tut-count { font-family: var(--font-arcade); font-size: 13px; font-weight: 800; color: var(--blue); font-variant-numeric: tabular-nums; letter-spacing: .02em; }
+    .tut-nav { display: grid; grid-template-columns: 1fr 1.5fr; gap: 8px; }
+    .tut-nav .btn { height: 52px; font-size: 16.5px; width: 100%; padding: 0 12px; }
+    .tut-foot { display: flex; align-items: center; justify-content: center; margin-top: 4px; min-height: 26px; }
+    .tut-foot .link-btn { font-size: 13px; color: var(--ink-3); text-decoration: underline; text-underline-offset: 3px; }
+    @media (max-width: 380px) {
+      .tut-slide { min-height: 268px; padding: 18px 14px 16px; }
+      .tut-slide .tut-emoji { font-size: 50px; }
+      .tut-slide .tut-big { font-size: 36px; }
+      .tut-slide .tut-desc { font-size: 16.5px; }
     }
-    .tut-lead { text-align: center; font-size: 15px; font-weight: 800; color: var(--ink); line-height: 1.45; margin: 8px 0 10px; letter-spacing: -0.02em; }
-    .tut-lead b { color: var(--blue); }
-    .tut-cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin: 4px 0 10px; }
-    .tut-stat { border-radius: 14px; padding: 9px 6px; text-align: center; background: #f8fafc; border: 1px solid var(--line-d2); }
-    .tut-stat .ts-k { display: block; font-size: 11px; font-weight: 700; color: var(--ink-3); }
-    .tut-stat .ts-v { display: block; margin-top: 2px; font-family: var(--font-arcade); font-size: 15px; font-weight: 800; color: var(--ink); font-variant-numeric: tabular-nums; }
-    .tut-stat.gold { background: var(--amber-soft); border-color: #eed296; }
-    .tut-stat.gold .ts-v { color: var(--amber-d); }
-    .tut-stat.red { background: var(--red-soft); border-color: #f2b8b2; }
-    .tut-stat.red .ts-v { color: var(--red-d); }
-    .tut-stat.teal { background: var(--teal-soft); border-color: #bfe3ea; }
-    .tut-stat.teal .ts-v { color: var(--teal); }
-    .tut-demo { background: #f8fafc; border: 1px solid var(--line-d2); border-radius: 16px; padding: 12px; }
-    .tut-reels { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; }
-    .tut-reel {
-      border-radius: 13px; padding: 9px 4px 7px; text-align: center;
-      background: linear-gradient(180deg, #24305A 0%, #16203A 52%, #0E1528 100%); border: 1px solid rgba(255, 255, 255, .13);
-      box-shadow: inset 0 8px 10px -5px rgba(0, 0, 0, .8), inset 0 -8px 10px -5px rgba(0, 0, 0, .8), 0 5px 12px rgba(0, 0, 0, .35);
-      transition: border-color .12s ease, box-shadow .12s ease;
-    }
-    .tut-reel span { display: block; font-size: 25px; font-weight: 800; letter-spacing: -0.02em; color: #F0F5FF; line-height: 1.15; text-shadow: 0 0 14px rgba(0, 229, 255, .45); }
-    .tut-reel em { font-style: normal; font-family: var(--font-arcade); display: inline-block; margin-top: 3px; font-size: 9px; font-weight: 700; letter-spacing: .06em; color: var(--cyan-2); background: rgba(0, 229, 255, .12); padding: 2px 6px; border-radius: 999px; }
-    .tut-reel.lock { background: linear-gradient(180deg, #2E2258 0%, #1B1438 52%, #100C24 100%); border-color: rgba(160, 107, 255, .55); }
-    .tut-reel.lock span { color: var(--violet-2); text-shadow: 0 0 14px rgba(139, 92, 255, .7); }
-    .tut-reel.lock em { color: var(--violet-2); background: rgba(139, 92, 255, .18); }
-    .tut-reel.spinning span { animation: tutBlur .12s linear infinite; }
-    .tut-reel.win { border-color: #FFD36B; box-shadow: 0 0 0 2px rgba(255, 184, 0, .35), 0 0 18px rgba(255, 184, 0, .5); }
-    .tut-reel.win span { color: #FFE4A6; text-shadow: 0 0 16px rgba(255, 184, 0, .8); }
-    .tut-reel.steal { border-color: #FF6B84; box-shadow: 0 0 0 2px rgba(255, 46, 84, .28), 0 0 18px rgba(255, 46, 84, .5); }
-    .tut-demo-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 2px 9px; flex-wrap: wrap; }
-    .tut-bal { font-size: 12px; font-weight: 700; color: var(--ink-3); }
-    .tut-bal b { font-family: var(--font-arcade); font-size: 14px; color: var(--ink); font-variant-numeric: tabular-nums; }
-    .tut-outcome {
-      flex: 1 1 100%; order: 3; min-height: 40px; display: flex; align-items: center; justify-content: center;
-      padding: 7px 10px; border-radius: 12px; background: #eef2f7; border: 1px solid var(--line-d2);
-      font-size: 13px; font-weight: 800; color: var(--ink-2); line-height: 1.35; text-align: center;
-    }
-    .tut-outcome.jackpot { background: var(--amber-soft); border-color: #eed296; color: var(--amber-d); }
-    .tut-outcome.steal { background: var(--red-soft); border-color: #f2b8b2; color: var(--red-d); }
-    .tut-outcome.miss { background: #f1f5f9; border-color: var(--line-d2); color: var(--ink-3); }
-    .tut-outcome.spinning { background: var(--blue-soft); border-color: #bcd0f8; color: var(--navy-2); }
-    .tut-sim-btns { display: grid; grid-template-columns: 1fr; gap: 8px; margin: 4px 0 10px; }
-    .tut-sim-btn { height: 50px; font-size: 14.5px; width: 100%; }
-    .tut-sim-btn.active { box-shadow: 0 0 0 3px rgba(29, 78, 216, .25), 0 8px 18px rgba(29, 78, 216, .25); }
-    .tut-sim-result {
-      min-height: 86px; display: flex; flex-direction: column; justify-content: center; gap: 3px; text-align: center;
-      padding: 12px; border-radius: 14px; background: #f8fafc; border: 1px solid var(--line-d2);
-      font-size: 14px; font-weight: 800; color: var(--ink-2); line-height: 1.45;
-    }
-    .tut-sim-result .tsr-big { font-family: var(--font-arcade); font-size: 20px; font-variant-numeric: tabular-nums; }
-    .tut-sim-result.jackpot { background: var(--amber-soft); border-color: #eed296; color: var(--amber-d); }
-    .tut-sim-result.steal { background: var(--red-soft); border-color: #f2b8b2; color: var(--red-d); }
-    .tut-sim-result small { display: block; font-size: 11.5px; font-weight: 700; color: var(--ink-3); }
-    .tut-voucher-wrap { margin: 4px 0 10px; }
-    .tut-nav { display: grid; grid-template-columns: 1fr 1.4fr; gap: 8px; margin-top: 12px; }
-    .tut-nav.last { grid-template-columns: 1fr; }
-    .tut-nav .btn { height: 48px; font-size: 15px; }
-    .tut-foot { display: flex; align-items: center; justify-content: center; gap: 4px; margin-top: 8px; }
-    .tut-foot .link-btn { font-size: 13px; }
 
     /* ---- 🎡 은진랜드 우승 교환권 티켓 ---- */
     .voucher {
@@ -1024,29 +1004,18 @@
     .voucher-actions { padding: 9px 12px 6px; }
     .voucher-actions .btn { height: 42px; font-size: 13.5px; }
     .voucher-note { padding: 6px 14px 12px; font-size: 10.5px; font-weight: 600; color: #C6D6F5; line-height: 1.45; }
-    @keyframes tutBlur { 0% { transform: translateY(-2px); opacity: .55; } 50% { transform: translateY(2px); opacity: 1; } 100% { transform: translateY(-2px); opacity: .55; } }
-    .tut-visual { display: grid; grid-template-columns: repeat(3, 1fr); gap: 7px; margin: 14px 0 14px; }
-    .tv-reel {
-      border-radius: 14px; padding: 10px 4px 7px; text-align: center;
-      background: linear-gradient(180deg, #24305A 0%, #16203A 52%, #0E1528 100%); border: 1px solid rgba(255, 255, 255, .13);
-      box-shadow: inset 0 10px 12px -6px rgba(0, 0, 0, .8), inset 0 -10px 12px -6px rgba(0, 0, 0, .8), 0 6px 14px rgba(0, 0, 0, .4);
+    .btn.start-btn {
+      color: #fff;
+      background: linear-gradient(180deg, #14b8a6 0%, #0b7c86 55%, #08606a 100%);
+      box-shadow: 0 2px 0 #075059, 0 8px 18px rgba(11, 110, 124, .30), inset 0 1px 0 rgba(255, 255, 255, .28);
+      text-shadow: 0 1px 0 rgba(6, 50, 56, .55);
     }
-    .tv-reel span { display: block; font-size: 26px; font-weight: 800; letter-spacing: -0.02em; color: #F0F5FF; line-height: 1.1; text-shadow: 0 0 14px rgba(0, 229, 255, .45); }
-    .tv-reel em { font-style: normal; font-family: var(--font-arcade); display: inline-block; font-size: 9.5px; font-weight: 600; letter-spacing: .08em; color: var(--cyan-2); background: rgba(0, 229, 255, .12); padding: 2px 7px; border-radius: 999px; }
-    .tv-reel.lock { background: linear-gradient(180deg, #2E2258 0%, #1B1438 52%, #100C24 100%); border-color: rgba(160, 107, 255, .55); box-shadow: inset 0 10px 12px -6px rgba(0, 0, 0, .8), inset 0 -10px 12px -6px rgba(0, 0, 0, .8), 0 0 18px rgba(139, 92, 255, .25); }
-    .tv-reel.lock span { color: var(--violet-2); text-shadow: 0 0 14px rgba(139, 92, 255, .7); }
-    .tv-reel.lock em { color: var(--violet-2); background: rgba(139, 92, 255, .18); }
-    .tut-list { list-style: none; margin: 0 0 16px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-    .tut-list li { display: flex; gap: 10px; align-items: center; padding: 12px 14px; border-radius: 14px; background: #f8fafc; border: 1px solid var(--line-d2); font-size: 16px; line-height: 1.55; font-weight: 600; color: var(--ink-2); letter-spacing: -0.01em; }
-    .tut-list li .ti { font-size: 22px; line-height: 1.1; flex-shrink: 0; }
-    .tut-list li b { color: var(--ink); font-weight: 800; }
-    .tut-list li.gold { border-color: #eed296; background: var(--amber-soft); }
-    .tut-list li.gold b { color: var(--amber-d); }
-    .tut-list li.red { border-color: #f2b8b2; background: var(--red-soft); }
-    .tut-list li.red b { color: var(--red-d); }
-    .tut-list li.over { border-color: var(--line-d); }
-    .tut-list li.over b { color: var(--red-d); }
-
+    .btn.start-btn:active:not(:disabled) { box-shadow: 0 1px 0 #075059, 0 3px 8px rgba(11, 110, 124, .25), inset 0 1px 0 rgba(255, 255, 255, .22); }
+    .chip.chip-invite { background: rgba(255, 214, 120, .20); border-color: rgba(255, 214, 120, .72); color: #FFE9B8; }
+    .link-btn.invite-link {
+      background: var(--blue-soft); border: 1px solid #bfd3f8; border-radius: 999px;
+      padding: 8px 14px; font-size: 13px; color: var(--navy-2);
+    }
     .ended-card { text-align: center; }
     .ended-icon { font-size: 52px; line-height: 1.05; filter: drop-shadow(0 6px 12px rgba(11, 21, 40, .16)); }
     .ended-card h2 { margin: 6px 0 6px; font-size: 21px; font-weight: 800; letter-spacing: -0.02em; color: var(--ink); }
@@ -1477,11 +1446,12 @@
         <div class="brand-emoji brand-mascot" aria-hidden="true"><img src="/assets/eunjin-mascot.png" alt="" width="38" height="38" /></div>
         <div class="brand-txt">
           <h1>은진랜드</h1>
-          <div class="brand-sub">5-PLAYER WON SLOT ARCADE</div>
+          <div class="brand-sub">2–5 PLAYER WON SLOT ARCADE</div>
         </div>
       </div>
       <div class="hdr-actions">
-        <button id="btnRoom" class="chip" title="초대 링크 복사">#<span id="roomCodeTxt">main</span></button>
+        <button id="btnInvite" class="chip chip-invite" title="초대 링크 복사" aria-label="초대 링크 복사">🔗 초대<span class="chip-long"> 링크 복사</span></button>
+        <button id="btnRoom" class="chip" title="방 코드 · 초대 링크 복사" aria-label="초대 링크 복사">#<span id="roomCodeTxt">main</span></button>
         <button id="btnTutorial" class="icon-btn" title="게임 방법" aria-label="게임 방법">?</button>
         <button id="btnSound" class="icon-btn" title="소리 켜기/끄기" aria-label="소리 켜기/끄기">🔊</button>
       </div>
@@ -1496,7 +1466,7 @@
       <div class="join-card glass">
         <div class="join-tiger join-mascot"><img src="/assets/eunjin-mascot.png" alt="은진랜드 마스코트" width="96" height="96" /></div>
         <h2>은진랜드 입장</h2>
-        <p class="sub">3글자 이름으로 입장 · 방 코드 <b>#<span id="joinRoomCode">main</span></b><br />시작 <b>50만원</b> → <b>1,000만원</b> 달성 시 우승 교환권!</p>
+        <p class="sub">3글자 이름으로 입장 · 방 코드 <b>#<span id="joinRoomCode">main</span></b><br />2~5명이면 바로 시작! 시작 <b>50만원</b> → <b>1,000만원</b> 달성 시 우승 교환권!</p>
         <div class="name-input-wrap">
           <input id="nameInput" maxlength="12" placeholder="이름 3글자" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" />
           <div class="char-count" id="nameCount">0/3</div>
@@ -1521,18 +1491,19 @@
         </div>
         <div class="lobby-title-row">
           <h2>🪑 대기실 <span class="room-pill">#<span id="lobbyRoomCode">main</span></span></h2>
-          <div class="lobby-sub" id="lobbySub">READY 0/5</div>
+          <div class="lobby-sub" id="lobbySub">READY 0/1명 · 1/5자리</div>
         </div>
         <div class="ready-bar"><div class="ready-fill" id="readyFill"></div></div>
         <div class="lobby-hint" id="lobbyHint"></div>
       </div>
       <div id="seats" class="seats"></div>
       <div class="lobby-actions">
+        <button id="btnStart" class="btn start-btn big hidden" type="button">🚀 게임 시작 (2명)</button>
         <button id="btnReady" class="btn gold big">READY! 준비 완료</button>
         <button id="btnFillBots" class="btn ghost big">🧪 테스트용 봇 채우기 (1인 테스트)</button>
         <p class="hint" id="botHint">봇이 빈자리를 자동 READY로 채워요 — 혼자서도 시작·스핀·잭팟·뺏기·게임 오버까지 바로 해볼 수 있어요!</p>
         <div class="lobby-foot">
-          <button id="btnCopy2" class="link-btn">📋 초대 링크 복사</button>
+          <button id="btnCopy2" class="link-btn invite-link">🔗 초대 링크 복사</button>
           <button id="btnNewRoom2" class="link-btn">➕ 새 방 만들기</button>
           <button id="btnLeaveLobby" class="link-btn danger">🚪 나가기</button>
         </div>
@@ -1634,105 +1605,67 @@
     </section>
   </div>
 
-  <!-- ============================== TUTORIAL MODAL (인터랙티브 4단계) -->
+  <!-- ============================== TUTORIAL MODAL (5장 카드 플리퍼) -->
   <div id="tutorialModal" class="modal hidden" role="dialog" aria-modal="true" aria-label="은진랜드 게임 방법">
     <div class="modal-card tut-card">
       <button id="tutX" class="tut-close-x" type="button" aria-label="튜토리얼 닫기" title="닫기">✕</button>
       <div class="tut-head">
-        <div class="tut-top">🎡 은진랜드 게임 방법</div>
-        <div id="tutDots" class="tut-dots" role="tablist" aria-label="튜토리얼 단계">
-          <button class="tut-dot on" type="button" data-step="1" role="tab" aria-label="1단계 기본 룰 · 원 단위" aria-selected="true"></button>
-          <button class="tut-dot" type="button" data-step="2" role="tab" aria-label="2단계 미니 스핀 체험" aria-selected="false"></button>
-          <button class="tut-dot" type="button" data-step="3" role="tab" aria-label="3단계 잭팟 · 뺏기 체험" aria-selected="false"></button>
-          <button class="tut-dot" type="button" data-step="4" role="tab" aria-label="4단계 1,000만원 달성 · 교환권" aria-selected="false"></button>
-        </div>
-        <div class="tut-guide">
-          <div class="mascot-avatar mascot-md"><img src="/assets/eunjin-mascot.png" alt="은진랜드 마스코트" width="54" height="54" /></div>
-          <div class="tut-bubble" id="tutGuideText">안녕! 나는 은진랜드 마스코트야 🎡 시작은 50만원, 스핀은 -5,000원, 0원이 되면 파산!</div>
+        <div class="tut-top"><span class="mascot-avatar"><img src="/assets/eunjin-mascot.png" alt="은진랜드 마스코트" width="32" height="32" /></span> 은진랜드 게임 방법</div>
+      </div>
+
+      <div id="tutViewport" class="tut-viewport">
+        <div id="tutTrack" class="tut-track">
+          <section class="tut-slide active" data-step="1" aria-hidden="false">
+            <div class="tut-emoji">💰</div>
+            <div class="tut-kicker">시드머니</div>
+            <div class="tut-big">500,000원</div>
+            <p class="tut-desc">게임 시작 시 모두 <b>50만 원</b> 지급!</p>
+          </section>
+          <section class="tut-slide" data-step="2" aria-hidden="true">
+            <div class="tut-emoji">🎰</div>
+            <div class="tut-kicker">한 판</div>
+            <div class="tut-big">5,000원</div>
+            <p class="tut-desc">1·2번은 <b>타이밍 스탑</b>, 3번은 <b>랜덤</b>!</p>
+          </section>
+          <section class="tut-slide gold" data-step="3" aria-hidden="true">
+            <div class="tut-emoji">👑</div>
+            <div class="tut-kicker">내 이름 = 잭팟</div>
+            <div class="tut-big">+2,000,000원</div>
+            <p class="tut-desc">내 이름 <b>3글자 완성</b>하면 <b>200만 원</b>!</p>
+          </section>
+          <section class="tut-slide red" data-step="4" aria-hidden="true">
+            <div class="tut-emoji">😈</div>
+            <div class="tut-kicker">남의 이름 = 탈취</div>
+            <div class="tut-big">200,000원</div>
+            <p class="tut-desc">다른 사람 이름 맞추면 <b>20만 원</b> 뺏기!</p>
+          </section>
+          <section class="tut-slide win" data-step="5" aria-hidden="true">
+            <div class="tut-emoji">🏆</div>
+            <div class="tut-kicker">우승</div>
+            <div class="tut-big">10,000,000원</div>
+            <p class="tut-desc">먼저 모으면 즉시 종료 &amp; <b>우승 교환권</b> 지급!<small>0원 되면 탈락</small></p>
+          </section>
         </div>
       </div>
 
-      <!-- STEP 1: 기본 룰 & 원 단위 -->
-      <section class="tut-step active" data-step="1" role="tabpanel">
-        <div class="tut-step-head"><span class="tut-step-title">1 / 4 · 기본 룰 &amp; 원 단위</span></div>
-        <div class="tut-cols">
-          <div class="tut-stat teal"><span class="ts-k">시작 잔액</span><span class="ts-v">50만원</span></div>
-          <div class="tut-stat"><span class="ts-k">1회 스핀</span><span class="ts-v">-5,000원</span></div>
-          <div class="tut-stat red"><span class="ts-k">파산</span><span class="ts-v">0원</span></div>
+      <div class="tut-progress-row">
+        <div id="tutDots" class="tut-dots" role="tablist" aria-label="튜토리얼 카드">
+          <button class="tut-dot on" type="button" data-step="1" role="tab" aria-label="1번 카드 · 시드머니" aria-selected="true"></button>
+          <button class="tut-dot" type="button" data-step="2" role="tab" aria-label="2번 카드 · 한 판" aria-selected="false"></button>
+          <button class="tut-dot" type="button" data-step="3" role="tab" aria-label="3번 카드 · 내 이름 잭팟" aria-selected="false"></button>
+          <button class="tut-dot" type="button" data-step="4" role="tab" aria-label="4번 카드 · 남의 이름 탈취" aria-selected="false"></button>
+          <button class="tut-dot" type="button" data-step="5" role="tab" aria-label="5번 카드 · 우승 교환권" aria-selected="false"></button>
         </div>
-        <div class="tut-visual">
-          <div class="tv-reel"><span>김</span><em>STOP 1 · 느림</em></div>
-          <div class="tv-reel"><span>철</span><em>STOP 2 · 빠름</em></div>
-          <div class="tv-reel lock"><span>🔒</span><em>RANDOM</em></div>
-        </div>
-        <ul class="tut-list">
-          <li><span class="ti">🎁</span><div><b>시작</b> · 각자 <b>500,000원</b> 지급</div></li>
-          <li><span class="ti">🎰</span><div><b>스핀</b> · <b>-5,000원</b> · 1·2번 STOP, 3번 랜덤</div></li>
-          <li class="over"><span class="ti">💀</span><div><b>파산</b> · 잔액이 <b>0원</b>이 되면 게임 오버!</div></li>
-          <li class="gold"><span class="ti">🏆</span><div><b>목표</b> · <b>10,000,000원</b> 달성 시 우승!</div></li>
-        </ul>
-      </section>
-
-      <!-- STEP 2: 직접 눌러보는 미니 스핀 체험 -->
-      <section class="tut-step" data-step="2" role="tabpanel">
-        <div class="tut-step-head"><span class="tut-step-title">2 / 4 · 직접 눌러보는 미니 스핀</span></div>
-        <p class="tut-lead">1번 <b>STOP</b> → 2번 <b>STOP</b> → 3번은 <b>랜덤!</b><br />3초 만에 직접 체험해 보세요</p>
-        <div class="tut-demo">
-          <div class="tut-reels" aria-hidden="true">
-            <div class="tut-reel" id="tutReel1"><span id="tutR1">?</span><em>STOP 1</em></div>
-            <div class="tut-reel" id="tutReel2"><span id="tutR2">?</span><em>STOP 2</em></div>
-            <div class="tut-reel lock" id="tutReel3"><span id="tutR3">🔒</span><em>RANDOM</em></div>
-          </div>
-          <div class="tut-demo-meta">
-            <span class="tut-bal">체험 잔액 <b id="tutBal">500,000원</b></span>
-            <span class="tut-bal">1회 -5,000원</span>
-            <span id="tutOutcome" class="tut-outcome" role="status" aria-live="polite">버튼을 눌러 체험 스핀을 해보세요!</span>
-          </div>
-          <button id="btnTutSpin" class="btn gold big wide" type="button">🎰 체험 스핀 해보기</button>
-        </div>
-      </section>
-
-      <!-- STEP 3: 잭팟 & 뺏기 시뮬레이션 -->
-      <section class="tut-step" data-step="3" role="tabpanel">
-        <div class="tut-step-head"><span class="tut-step-title">3 / 4 · 잭팟 &amp; 뺏기 시뮬레이션</span></div>
-        <p class="tut-lead">이름 3글자가 완성되면?<br />버튼을 눌러 <b>결과와 소리</b>를 미리 체험!</p>
-        <div class="tut-sim-btns">
-          <button id="btnTutJackpot" class="btn gold tut-sim-btn" type="button">👑 내 이름 3글자 (+200만원)</button>
-          <button id="btnTutSteal" class="btn ghost tut-sim-btn" type="button">😈 남의 이름 3글자 (20만원 뺏기)</button>
-        </div>
-        <div id="tutSimResult" class="tut-sim-result" role="status" aria-live="polite">버튼을 눌러 잭팟·뺏기 결과를 미리 체험해 보세요!</div>
-      </section>
-
-      <!-- STEP 4: 1,000만원 달성 & 우승 교환권 -->
-      <section class="tut-step" data-step="4" role="tabpanel">
-        <div class="tut-step-head"><span class="tut-step-title">4 / 4 · 1,000만원 달성 &amp; 우승 교환권</span></div>
-        <p class="tut-lead"><b>10,000,000원</b>을 달성하면 즉시 우승!<br />🏆 우승 교환권이 발급됩니다 🎡</p>
-        <div class="tut-voucher-wrap">
-          <div class="voucher voucher-preview">
-            <div class="voucher-top">
-              <div class="voucher-id"><div class="voucher-emblem"><img src="/assets/eunjin-mascot.png" alt="은진랜드 마스코트" width="42" height="42" /></div><div class="voucher-title">🎡 은진랜드 우승 교환권</div></div>
-              <span class="voucher-badge">1,000만원 달성</span>
-            </div>
-            <div class="voucher-body">
-              <div class="voucher-prize">10,000,000원+<small>🏆 최종 잔액 10,000,000원 이상 달성!</small></div>
-              <div class="voucher-rows">
-                <div class="voucher-row"><span>우승자</span><b>○○○</b></div>
-                <div class="voucher-row"><span>방 코드</span><b>#main</b></div>
-                <div class="voucher-row"><span>발급 시각</span><b>우승 순간 (KST)</b></div>
-              </div>
-              <div class="voucher-code"><span>교환권 번호</span><b>EUNJIN-XXXX-XXXX</b></div>
-            </div>
-          </div>
-        </div>
-        <button id="tutClose" class="btn gold big wide hidden" type="button">🚀 게임 시작하기</button>
-      </section>
+        <span id="tutCount" class="tut-count"><b id="tutNow">1</b> / 5</span>
+      </div>
 
       <div class="tut-nav">
         <button id="tutPrev" class="btn ghost" type="button" disabled>← 이전</button>
         <button id="tutNext" class="btn gold" type="button">다음 →</button>
+        <button id="tutClose" class="btn gold hidden" type="button">🚀 게임 시작하기</button>
       </div>
       <div class="tut-foot">
-        <button id="tutSkip" class="link-btn" type="button">바로 시작 →</button>
+        <button id="tutSkip" class="link-btn" type="button">바로 시작</button>
       </div>
     </div>
   </div>
@@ -1796,7 +1729,7 @@
       tut: 'tigerSlotTutorial:',
     };
     /* 원(KRW) 경제 — 내부 필드명 tokens 유지, 화면 표시만 원 (v3: 50만원 시작 · 잭팟 200만원) */
-    const START_TOKENS = 500000, SPIN_COST = 5000, STEAL_AMOUNT = 200000, JACKPOT_AMOUNT = 2000000, WIN_TOKENS = 10000000, MAX_PLAYERS = 5;
+    const START_TOKENS = 500000, SPIN_COST = 5000, STEAL_AMOUNT = 200000, JACKPOT_AMOUNT = 2000000, WIN_TOKENS = 10000000, MAX_PLAYERS = 5, MIN_PLAYERS = 2;
     const POLL_MS = 1500;
     /* 릴 회전 속도(v15) — 1번(400ms)·2번(320ms, 1번보다 한 단계 빠름)을 타이밍으로 고르고, 3번은 랜덤 고속(85ms) */
     const REEL1_STEP_MS = 400, REEL2_STEP_MS = 320, REEL3_STEP_MS = 85;
@@ -2801,9 +2734,12 @@
     function afterApply(j, deferEnded) {
       const room = j.room;
       // 1) 게임 시작 → 튜토리얼 자동 표시 (게임 startedAt 기준 1회)
-      if (room.phase === 'playing' && room.startedAt) {
+      //    게임 중 초대 링크로 합류한 경우에는 바로 게임에 뛰어들 수 있게 자동으로 띄우지 않습니다(? 버튼으로 언제든 확인).
+      if (j.you && room.phase === 'playing' && room.startedAt) {
         const key = roomCode + ':' + room.startedAt;
-        if (load(LS.tut + key, '') !== '1') {
+        if (j.result && j.result.midGame) {
+          save(LS.tut + key, '1');
+        } else if (load(LS.tut + key, '') !== '1') {
           S.currentTutorialKey = key;
           if (!Modal.isOpen('tutorialModal')) { tutOpen(); Modal.open('tutorialModal'); }
         }
@@ -2869,17 +2805,21 @@
     function updateJoinButton() {
       const v = nameValue();
       const room = S.data.room;
-      const blocked = room.phase !== 'lobby' || room.players.length >= MAX_PLAYERS;
+      const blocked = room.phase === 'ended' || room.players.length >= MAX_PLAYERS;
       $('btnJoin').disabled = !v.valid || blocked || S.busy;
     }
     function renderJoin(room) {
       $('joinRoomCode').textContent = roomCode;
       let status = '';
-      if (room.phase === 'playing') status = '🎮 지금 게임이 진행 중이에요 — 게임이 끝난 뒤 새 게임을 시작하면 참여할 수 있어요.';
-      else if (room.phase === 'ended') status = '🏁 게임이 끝났어요 — 로비로 돌아가면 참여할 수 있어요.';
-      else if (room.players.length >= MAX_PLAYERS) status = '🪑 방이 가득 찼어요 (5/5) — 새 방을 만들거나 다른 방 코드로 입장해 주세요.';
-      else if (room.players.length > 0) status = '👥 ' + room.players.length + '명 입장 중 — 지금 ' + (MAX_PLAYERS - room.players.length) + '자리 남았어요!';
+      const n = room.players.length;
+      if (room.phase === 'playing') {
+        if (n >= MAX_PLAYERS) status = '🪑 방이 가득 찼어요 (5/5) — 지금은 합류할 수 없어요.';
+        else status = '🎮 현재 ' + n + '명 게임 진행 중! 닉네임 입력하면 바로 합류해요';
+      } else if (room.phase === 'ended') status = '🏁 게임이 끝났어요 — 새 게임이 시작되면 참여할 수 있어요.';
+      else if (n >= MAX_PLAYERS) status = '🪑 방이 가득 찼어요 (5/5) — 새 방을 만들거나 다른 방 코드로 입장해 주세요.';
+      else if (n > 0) status = '👥 ' + n + '명 입장 중 — 2명부터 바로 시작! (' + (MAX_PLAYERS - n) + '자리 남았어요)';
       $('joinStatus').textContent = status;
+      $('btnJoin').textContent = (room.phase === 'playing' && n < MAX_PLAYERS) ? '🎮 지금 바로 합류하기' : '🪑 입장하기';
       $('btnNewRoomJoin').textContent = '➕ 새 방 만들기 (초대 전용 코드)';
       updateNameInput();
     }
@@ -2887,9 +2827,10 @@
     /* ---------------- lobby ---------------- */
     function renderLobby(room, you) {
       $('lobbyRoomCode').textContent = roomCode;
+      const n = room.players.length;
       const readyCount = room.players.filter(function (p) { return p.ready; }).length;
-      $('lobbySub').textContent = 'READY ' + readyCount + '/' + MAX_PLAYERS;
-      $('readyFill').style.width = Math.round((readyCount / MAX_PLAYERS) * 100) + '%';
+      $('lobbySub').textContent = 'READY ' + readyCount + '/' + n + '명 · ' + n + '/' + MAX_PLAYERS + '자리';
+      $('readyFill').style.width = Math.round((readyCount / Math.max(1, n)) * 100) + '%';
 
       let seatsHtml = '';
       for (let s = 0; s < MAX_PLAYERS; s++) {
@@ -2905,23 +2846,29 @@
       }
       $('seats').innerHTML = seatsHtml;
 
+      const btnStart = $('btnStart');
+      const canStart = n >= MIN_PLAYERS;
+      btnStart.classList.toggle('hidden', !canStart);
+      btnStart.textContent = '🚀 게임 시작 (' + n + '명)';
+      btnStart.disabled = S.busy;
+
       const btnReady = $('btnReady');
       btnReady.textContent = you.ready ? '✅ 준비 완료 — 눌러서 취소' : 'READY! 준비 완료';
       btnReady.classList.toggle('gold', !you.ready);
       btnReady.classList.toggle('ghost', !!you.ready);
       btnReady.disabled = S.busy;
 
-      const need = MAX_PLAYERS - room.players.length;
+      const need = MAX_PLAYERS - n;
       const showBots = need > 0;
       $('btnFillBots').classList.toggle('hidden', !showBots);
       $('botHint').classList.toggle('hidden', !showBots);
       $('btnFillBots').disabled = S.busy;
 
       let hint;
-      if (need > 0) {
-        hint = '👥 ' + (need) + '명 더 필요해요 — 상단 <b>#' + esc(roomCode) + '</b> 또는 초대 링크를 보내거나, 아래 🧪 버튼으로 봇을 채워 혼자서도 바로 해볼 수 있어요!';
+      if (n < MIN_PLAYERS) {
+        hint = '👥 최소 2명부터 시작! 상단 <b>#' + esc(roomCode) + '</b> 또는 <b>🔗 초대 링크 복사</b>로 친구를 부르세요. 혼자서는 아래 🧪 봇 채우기!';
       } else if (!room.players.every(function (p) { return p.ready; })) {
-        hint = '🟡 5명 모두 모였어요! 모두 <b>READY</b>를 누르면 바로 시작됩니다 (' + readyCount + '/' + MAX_PLAYERS + ')';
+        hint = '🟡 ' + n + '명 입장 — 모두 <b>READY</b>를 누르거나 <b>🚀 게임 시작 (' + n + '명)</b>을 누르면 바로 시작됩니다 (' + readyCount + '/' + n + ')';
       } else {
         hint = '🚀 시작 준비 완료!';
       }
@@ -3364,7 +3311,7 @@
 
     function bannerInfo(room, you) {
       const spin = you && you.spin;
-      if (room.phase === 'lobby') return { cls: 'none', text: '5명 모두 READY하면 시작!' };
+      if (room.phase === 'lobby') return { cls: 'none', text: '2명부터 시작! 모두 READY 또는 🚀 게임 시작' };
       if (room.phase === 'ended') return { cls: room.winner ? 'win' : 'none', text: room.winner ? '🏆 ' + room.winner + ' 최종 우승!' : '🏁 게임 종료!' };
       if (you.status === 'gameover') return { cls: 'bad', text: '💀 GAME OVER — 다음 게임을 기다려 주세요' };
       if (!spin) return { cls: 'none', text: 'SPIN을 눌러 시작! (-5,000원)' };
@@ -3677,162 +3624,35 @@
       }).join('');
     }
 
-    /* ============================================================ 인터랙티브 튜토리얼 (4단계) */
-    const Tut = {
-      step: 1,
-      total: 4,
-      demo: { running: false, run: 0, balance: 500000, timers: [] },
-    };
-    const TUT_REEL1_CHARS = ['김', '이', '박', '최', '한'];
-    const TUT_REEL2_CHARS = ['철', '영', '민', '지', '지'];
-    const TUT_REEL3_CHARS = ['🐯', '💎', '🍒', '희', '수'];
-    const TUT_DEMO_RUNS = [
-      { r1: '김', r2: '철', r3: '수', outcome: 'jackpot', delta: JACKPOT_AMOUNT, text: '👑 잭팟! 「김철수」 완성 +2,000,000원' },
-      { r1: '이', r2: '영', r3: '희', outcome: 'steal', delta: STEAL_AMOUNT, text: '😈 뺏기! 「이영희」 완성 +200,000원' },
-      { r1: '박', r2: '민', r3: '💎', outcome: 'miss', delta: 0, text: '💨 아쉽게 무득… 「박민💎」' },
-    ];
-    function tutSetOutcome(msg, cls) {
-      const el = $('tutOutcome');
-      if (!el) return;
-      el.textContent = msg;
-      el.className = 'tut-outcome' + (cls ? ' ' + cls : '');
-    }
-    function tutSetBal() {
-      const el = $('tutBal');
-      if (el) el.textContent = won(Tut.demo.balance);
-    }
-    function tutClearTimers() {
-      Tut.demo.timers.forEach(function (t) { clearTimeout(t); clearInterval(t); });
-      Tut.demo.timers = [];
-    }
-    function tutStopReels() {
-      [1, 2, 3].forEach(function (k) {
-        const r = $('tutReel' + k);
-        if (r) r.classList.remove('spinning', 'win', 'steal');
-      });
-      const r1 = $('tutR1'), r2 = $('tutR2'), r3 = $('tutR3');
-      if (r1) r1.textContent = '?';
-      if (r2) r2.textContent = '?';
-      if (r3) r3.textContent = '🔒';
-    }
-    function tutResetDemo() {
-      tutClearTimers();
-      Tut.demo.running = false;
-      Tut.demo.balance = START_TOKENS;
-      tutSetBal();
-      tutStopReels();
-      const b = $('btnTutSpin');
-      if (b) { b.disabled = false; b.textContent = '🎰 체험 스핀 해보기'; }
-      tutSetOutcome('버튼을 눌러 체험 스핀을 해보세요!', '');
-    }
-    function tutSpin() {
-      if (Tut.demo.running) return;
-      Tut.demo.running = true;
-      if (Tut.demo.balance < SPIN_COST) Tut.demo.balance = START_TOKENS;
-      Tut.demo.balance -= SPIN_COST;
-      tutSetBal();
-      const run = TUT_DEMO_RUNS[Tut.demo.run % TUT_DEMO_RUNS.length];
-      Tut.demo.run++;
-      const btn = $('btnTutSpin');
-      if (btn) { btn.disabled = true; btn.textContent = '🎰 체험 중…'; }
-      tutStopReels();
-      const r1 = $('tutR1'), r2 = $('tutR2'), r3 = $('tutR3');
-      const reel1 = $('tutReel1'), reel2 = $('tutReel2'), reel3 = $('tutReel3');
-      reel1.classList.add('spinning'); reel2.classList.add('spinning'); reel3.classList.add('spinning');
-      tutSetOutcome('🎰 -5,000원! 1번 STOP 타이밍…', 'spinning');
-      Sound.sfx.spinClick();
-      let i1 = 0, i2 = 0, i3 = 0;
-      const c1 = setInterval(function () { i1++; r1.textContent = TUT_REEL1_CHARS[i1 % TUT_REEL1_CHARS.length]; }, 70);
-      Tut.demo.timers.push(c1);
-      const t1 = setTimeout(function () {
-        clearInterval(c1);
-        reel1.classList.remove('spinning'); r1.textContent = run.r1;
-        Sound.sfx.stopClick();
-        tutSetOutcome('🛑 STOP 1! 「' + run.r1 + '」 고정 — 2번 STOP 준비!', 'spinning');
-        const c2 = setInterval(function () { i2++; r2.textContent = TUT_REEL2_CHARS[i2 % TUT_REEL2_CHARS.length]; }, 60);
-        Tut.demo.timers.push(c2);
-        const t2 = setTimeout(function () {
-          clearInterval(c2);
-          reel2.classList.remove('spinning'); r2.textContent = run.r2;
-          Sound.sfx.stopClick();
-          tutSetOutcome('🛑 STOP 2! 「' + run.r1 + run.r2 + '」 → 3번은 🔒 랜덤!', 'spinning');
-          const c3 = setInterval(function () { i3++; r3.textContent = TUT_REEL3_CHARS[i3 % TUT_REEL3_CHARS.length]; }, 55);
-          Tut.demo.timers.push(c3);
-          const t3 = setTimeout(function () {
-            clearInterval(c3);
-            reel3.classList.remove('spinning'); r3.textContent = run.r3;
-            Sound.sfx.clack();
-            if (run.outcome === 'jackpot') {
-              Tut.demo.balance += run.delta;
-              reel1.classList.add('win'); reel2.classList.add('win'); reel3.classList.add('win');
-              Sound.sfx.jackpot();
-            } else if (run.outcome === 'steal') {
-              Tut.demo.balance += run.delta;
-              reel1.classList.add('steal'); reel2.classList.add('steal'); reel3.classList.add('steal');
-              Sound.sfx.steal();
-            } else {
-              Sound.sfx.missSoft();
-            }
-            tutSetBal();
-            tutSetOutcome(run.text + ' · 체험 잔액 ' + won(Tut.demo.balance), run.outcome);
-            Tut.demo.running = false;
-            if (btn) { btn.disabled = false; btn.textContent = '🎰 한 번 더 체험해 보기'; }
-          }, 420);
-          Tut.demo.timers.push(t3);
-        }, 380);
-        Tut.demo.timers.push(t2);
-      }, 380);
-      Tut.demo.timers.push(t1);
-    }
-    function tutShowStep(step) {
-      Tut.step = Math.max(1, Math.min(Tut.total, Number(step) || 1));
-      document.querySelectorAll('#tutorialModal .tut-step').forEach(function (el) {
-        el.classList.toggle('active', Number(el.dataset.step) === Tut.step);
+    /* ============================================================ 튜토리얼 (5장 카드 플리퍼) */
+    const Tut = { step: 1, total: 5 };
+    function tutGo(step) {
+      const next = Math.max(1, Math.min(Tut.total, Number(step) || 1));
+      Tut.step = next;
+      const track = $('tutTrack');
+      if (track) track.style.transform = 'translate3d(-' + ((next - 1) * 100) + '%, 0, 0)';
+      document.querySelectorAll('#tutTrack .tut-slide').forEach(function (el) {
+        const on = Number(el.dataset.step) === next;
+        el.classList.toggle('active', on);
+        el.setAttribute('aria-hidden', on ? 'false' : 'true');
       });
       document.querySelectorAll('#tutDots .tut-dot').forEach(function (d) {
-        const on = Number(d.dataset.step) === Tut.step;
+        const on = Number(d.dataset.step) === next;
         d.classList.toggle('on', on);
         d.setAttribute('aria-selected', on ? 'true' : 'false');
       });
-      const last = Tut.step === Tut.total;
-      $('tutPrev').parentElement.classList.toggle('last', last);
-      $('tutPrev').disabled = Tut.step === 1;
+      const now = $('tutNow');
+      if (now) now.textContent = String(next);
+      const last = next === Tut.total;
+      $('tutPrev').disabled = next === 1;
       $('tutNext').classList.toggle('hidden', last);
-      $('tutSkip').classList.toggle('hidden', last);
       $('tutClose').classList.toggle('hidden', !last);
-      const guide = {
-        1: '안녕! 나는 은진랜드 마스코트야 🎡 시작은 50만원, 스핀은 -5,000원, 0원이 되면 파산!',
-        2: '직접 눌러봐! 1번·2번은 STOP 타이밍, 3번은 랜덤! 3초면 감이 와.',
-        3: '내 이름 3글자는 +200만원 잭팟! 남의 이름 3글자는 20만원 뺏기!',
-        4: '10,000,000원을 달성하면 우승! 이 교환권을 받게 돼 🎉',
-      };
-      const gt = $('tutGuideText');
-      if (gt) gt.textContent = guide[Tut.step] || guide[1];
+      $('tutSkip').classList.toggle('hidden', last);
     }
-    function tutSim(kind) {
-      const res = $('tutSimResult');
-      const bj = $('btnTutJackpot'), bs = $('btnTutSteal');
-      if (bj) bj.classList.toggle('active', kind === 'jackpot');
-      if (bs) bs.classList.toggle('active', kind === 'steal');
-      if (!res) return;
-      if (kind === 'jackpot') {
-        res.className = 'tut-sim-result jackpot';
-        res.innerHTML = '<span class="tsr-big">👑 +2,000,000원!</span><span>내 이름 3글자 완성 → 잭팟 +2,000,000원</span><small>예: 500,000원 → 2,500,000원 · 잭팟 팡파레!</small>';
-        Sound.sfx.jackpot();
-      } else {
-        res.className = 'tut-sim-result steal';
-        res.innerHTML = '<span class="tsr-big">😈 +200,000원!</span><span>남의 이름 3글자 완성 → 상대에게서 200,000원 뺏기</span><small>상대 잔액이 부족하면 남은 만큼만 · 강탈 사운드!</small>';
-        Sound.sfx.steal();
-      }
-    }
-    function tutOpen() {
-      tutResetDemo();
-      const res = $('tutSimResult');
-      if (res) { res.className = 'tut-sim-result'; res.textContent = '버튼을 눌러 잭팟·뺏기 결과를 미리 체험해 보세요!'; }
-      const bj = $('btnTutJackpot'), bs = $('btnTutSteal');
-      if (bj) bj.classList.remove('active');
-      if (bs) bs.classList.remove('active');
-      tutShowStep(1);
+    function tutOpen() { tutGo(1); }
+    function tutSwipeBy(dx) {
+      if (dx <= -36) tutGo(Tut.step + 1);
+      else if (dx >= 36) tutGo(Tut.step - 1);
     }
 
     /* ============================================================ 모달 */
@@ -3851,8 +3671,6 @@
       Modal.open('tutorialModal');
     }
     function closeTutorial() {
-      tutClearTimers();
-      Tut.demo.running = false;
       Modal.close('tutorialModal');
       if (S.currentTutorialKey) {
         save(LS.tut + S.currentTutorialKey, '1');
@@ -3964,7 +3782,7 @@
     function placeholderData(code) {
       return {
         ok: true, storageMode: 'memory', serverTime: Date.now(),
-        room: { v: 2, code: code, phase: 'lobby', rev: 0, gameNo: 0, startedAt: 0, endedAt: 0, winner: null, winnerSeat: null, winnerIsBot: false, voucher: null, players: [], log: [] },
+        room: { v: 3, code: code, phase: 'lobby', rev: 0, gameNo: 0, startedAt: 0, endedAt: 0, winner: null, winnerSeat: null, winnerIsBot: false, voucher: null, players: [], log: [] },
         you: null, result: null,
       };
     }
@@ -3982,7 +3800,10 @@
         if (!v.valid) { toast('이름은 공백 없이 정확히 3글자로 입력해 주세요!'); return; }
         Sound.unlock();
         const j = await act('join', { name: v.raw });
-        if (j && j.ok) save(LS.name, v.raw);
+        if (j && j.ok) {
+          save(LS.name, v.raw);
+          if (j.result && j.result.midGame) toast('🎉 게임에 합류했어요! 시드머니 500,000원 지급 — 규칙은 ? 버튼');
+        }
       });
 
       $('btnReady').addEventListener('click', function () {
@@ -3990,6 +3811,10 @@
         const you = S.data && S.data.you;
         if (!you) return;
         act('ready', { ready: !you.ready });
+      });
+      $('btnStart').addEventListener('click', function () {
+        Sound.unlock();
+        act('start');
       });
       $('btnFillBots').addEventListener('click', function () {
         Sound.unlock();
@@ -4026,6 +3851,7 @@
         // step 3: 3번 슬롯은 멈출 수 없는 랜덤 — 버튼이 잠겨 있어 무시합니다.
       });
 
+      $('btnInvite').addEventListener('click', copyInvite);
       $('btnRoom').addEventListener('click', copyInvite);
       $('btnCopy2').addEventListener('click', copyInvite);
       $('btnNewRoomJoin').addEventListener('click', newRoom);
@@ -4035,15 +3861,36 @@
       $('tutClose').addEventListener('click', closeTutorial);
       $('tutSkip').addEventListener('click', closeTutorial);
       $('tutX').addEventListener('click', closeTutorial);
-      $('tutPrev').addEventListener('click', function () { tutShowStep(Tut.step - 1); });
-      $('tutNext').addEventListener('click', function () { tutShowStep(Tut.step + 1); });
+      $('tutPrev').addEventListener('click', function () { tutGo(Tut.step - 1); });
+      $('tutNext').addEventListener('click', function () { tutGo(Tut.step + 1); });
       document.querySelectorAll('#tutDots .tut-dot').forEach(function (d) {
-        d.addEventListener('click', function () { tutShowStep(Number(d.dataset.step)); });
+        d.addEventListener('click', function () { tutGo(Number(d.dataset.step)); });
       });
-      $('btnTutSpin').addEventListener('click', function () { Sound.unlock(); tutSpin(); });
-      $('btnTutJackpot').addEventListener('click', function () { Sound.unlock(); tutSim('jackpot'); });
-      $('btnTutSteal').addEventListener('click', function () { Sound.unlock(); tutSim('steal'); });
+      // 카드 좌우 스와이프 (터치·마우스 드래그 모두 pointer 이벤트로 처리)
+      (function () {
+        const vp = $('tutViewport');
+        let swipe = null;
+        vp.addEventListener('pointerdown', function (e) {
+          if (e.isPrimary === false) return;
+          swipe = { x: e.clientX, y: e.clientY, t: Date.now(), id: e.pointerId };
+          try { vp.setPointerCapture(e.pointerId); } catch (err) { /* synthetic */ }
+        });
+        vp.addEventListener('pointerup', function (e) {
+          if (!swipe || e.pointerId !== swipe.id) return;
+          const dx = e.clientX - swipe.x, dy = e.clientY - swipe.y;
+          const dt = Date.now() - swipe.t;
+          swipe = null;
+          if (Math.abs(dx) >= 36 && Math.abs(dx) > Math.abs(dy) * 1.1 && dt < 1200) tutSwipeBy(dx);
+        });
+        vp.addEventListener('pointercancel', function () { swipe = null; });
+      })();
       $('tutorialModal').addEventListener('click', function (e) { if (e.target === $('tutorialModal')) closeTutorial(); });
+      document.addEventListener('keydown', function (e) {
+        if (!Modal.isOpen('tutorialModal')) return;
+        if (e.key === 'ArrowRight') tutGo(Tut.step + 1);
+        else if (e.key === 'ArrowLeft') tutGo(Tut.step - 1);
+        else if (e.key === 'Escape') closeTutorial();
+      });
 
       $('btnSound').addEventListener('click', function () {
         const on = Sound.toggle();

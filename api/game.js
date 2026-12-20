@@ -1,7 +1,9 @@
 'use strict';
 /**
  * 🎡 은진랜드 — 게임 서버 (Vercel Serverless Function)
- * 5인 실시간 3글자 이름 슬롯 아케이드 · 원(KRW) 경제 · 1,000만원 달성 시 우승 교환권 발급
+ * 2~5인 실시간 3글자 이름 슬롯 아케이드 · 원(KRW) 경제 · 1,000만원 달성 시 우승 교환권 발급
+ * - 2명 이상 모이면 모두 READY 로 자동 시작되거나, 누구나 'start' 로 바로 시작할 수 있습니다.
+ * - 게임 중(phase='playing')에도 빈자리가 있으면 초대 링크로 합류(시드머니 500,000원 · 즉시 플레이)할 수 있습니다.
  *
  * 저장소: Upstash Redis(REST) — UPSTASH_REDIS_REST_URL/TOKEN 또는 Vercel KV의 KV_REST_API_URL/TOKEN.
  *         환경변수가 없으면 프로세스 내 메모리(Map)로 동작합니다(로컬 개발·테스트용, storageMode: 'memory').
@@ -15,6 +17,7 @@ const crypto = require('crypto');
 /* ------------------------------------------------------------------ 규칙 상수 */
 const ROOM_VERSION = 3;        // 은진랜드(원화 경제 v3 — 시작 50만원·잭팟 200만원) 방 문서 스키마 버전 — v2 이하 방은 새 방으로 초기화
 const MAX_PLAYERS = 5;
+const MIN_PLAYERS = 2;           // 2명만 모여도 게임 시작 가능(2~5명)
 const START_TOKENS = 500000;     // 시작 50만원 (내부 필드명 tokens 유지 — 표시는 원)
 const SPIN_COST = 5000;          // SPIN 1회 5,000원
 const STEAL_AMOUNT = 200000;     // 남의 이름 완성 시 뺏는 금액 20만원 (대상 잔액까지)
@@ -364,7 +367,7 @@ function pickReel3(players, spinner, r1, r2) {
 
 /* ---------------- 게임 진행 ---------------- */
 
-function beginGame(room, now, ctx) {
+function beginGame(room, now, ctx, opts) {
   room.phase = 'playing';
   room.startedAt = now;
   room.endedAt = 0;
@@ -381,8 +384,18 @@ function beginGame(room, now, ctx) {
     p.lastDeltaAt = 0;
     p.spin = null;
   }
-  addLog(room, 'start', `🎉 5명 모두 READY! 게임 시작 — 각자 ${won(START_TOKENS)} 지급!`, {});
-  if (ctx) ctx.result = Object.assign(ctx.result || {}, { started: true, gameNo: room.gameNo });
+  const n = room.players.length;
+  const text = (opts && opts.force)
+    ? `🚀 ${(opts && opts.by) ? opts.by + ' 님이 ' : ''}바로 시작! ${n}명 게임 시작 — 각자 ${won(START_TOKENS)} 지급!`
+    : `🎉 ${n}명 모두 READY! 게임 시작 — 각자 ${won(START_TOKENS)} 지급!`;
+  addLog(room, 'start', text, {});
+  if (ctx) ctx.result = Object.assign(ctx.result || {}, { started: true, gameNo: room.gameNo, playerCount: n });
+}
+
+/** 대기실에서 2명 이상이고 전원이 READY 면 자동 시작 */
+function canAutoStart(room) {
+  return room.phase === 'lobby' && room.players.length >= MIN_PLAYERS && room.players.length <= MAX_PLAYERS &&
+    room.players.every((p) => !!p.ready);
 }
 
 /**
@@ -543,8 +556,8 @@ function actJoin(room, body, now, ctx) {
     ctx.result = { joined: true, rejoined: true, seat: already.seat };
     return false;
   }
-  if (room.phase !== 'lobby') {
-    throw new ApiError(409, 'game_in_progress', '이미 게임이 진행 중입니다. 게임이 끝난 뒤 새 게임을 시작해 주세요.');
+  if (room.phase === 'ended') {
+    throw new ApiError(409, 'game_ended', '이미 게임이 끝났습니다. 새 게임이 시작된 뒤 참여해 주세요.');
   }
   if (room.players.some((p) => p.name === name)) {
     throw new ApiError(409, 'name_taken', '이미 누군가 쓰고 있는 이름입니다. 다른 3글자 이름을 써 주세요.');
@@ -553,6 +566,17 @@ function actJoin(room, body, now, ctx) {
     throw new ApiError(409, 'room_full', '방이 가득 찼습니다 (5/5).');
   }
   const seat = findFreeSeat(room);
+  if (room.phase === 'playing') {
+    // 게임 중 초대 합류 — 시드머니 지급 · READY 상태로 즉시 플레이(다음 스핀·이름 풀에 바로 포함)
+    room.players.push({
+      seat, name, clientId, isBot: false, ready: true,
+      tokens: START_TOKENS, status: 'playing',
+      lastDelta: 0, lastDeltaAt: 0, spin: null, joinedAt: now,
+    });
+    addLog(room, 'join', `🎉 ${name} 님이 게임에 합류했어요!`, { seat, amount: START_TOKENS });
+    ctx.result = { joined: true, seat, midGame: true, tokens: START_TOKENS };
+    return true;
+  }
   room.players.push({
     seat, name, clientId, isBot: false, ready: false,
     tokens: START_TOKENS, status: 'waiting',
@@ -571,13 +595,25 @@ function actReady(room, body, now, ctx) {
   me.ready = want;
   if (before !== want) {
     const n = room.players.filter((p) => p.ready).length;
-    addLog(room, 'ready', want ? `✅ ${me.name} READY! (${n}/${MAX_PLAYERS})` : `⬜ ${me.name} 준비 취소`, { seat: me.seat });
+    addLog(room, 'ready', want ? `✅ ${me.name} READY! (${n}/${room.players.length})` : `⬜ ${me.name} 준비 취소`, { seat: me.seat });
   }
-  if (room.players.length === MAX_PLAYERS && room.players.every((p) => p.ready)) {
+  if (canAutoStart(room)) {
     beginGame(room, now, ctx);
     return true;
   }
   return before !== want;
+}
+
+/** 🚀 바로 시작 — 대기실에 2명 이상 모이면 누구든(READY 하지 않았어도) 즉시 게임 시작 */
+function actStart(room, body, now, ctx) {
+  const me = requireMe(room, body);
+  if (room.phase !== 'lobby') throw new ApiError(409, 'not_in_lobby', '대기실에서만 게임을 시작할 수 있습니다.');
+  if (room.players.length < MIN_PLAYERS) {
+    throw new ApiError(409, 'not_enough_players', `최소 ${MIN_PLAYERS}명이 모여야 시작할 수 있습니다. (현재 ${room.players.length}명)`);
+  }
+  for (const p of room.players) p.ready = true;
+  beginGame(room, now, ctx, { force: true, by: me.name });
+  return true;
 }
 
 function actFillBots(room, body, now, ctx) {
@@ -602,7 +638,7 @@ function actFillBots(room, body, now, ctx) {
   }
   addLog(room, 'bots', `🧪 테스트용 봇 ${added}명 추가 — 자동 READY (${room.players.length}/${MAX_PLAYERS})`, {});
   ctx.result = { added, started: false };
-  if (room.players.length === MAX_PLAYERS && room.players.every((p) => p.ready)) {
+  if (canAutoStart(room)) {
     beginGame(room, now, ctx);
   }
   return true;
@@ -718,6 +754,7 @@ function dispatch(room, body, now, ctx) {
   switch (action) {
     case 'join': return actJoin(room, body, now, ctx);
     case 'ready': return actReady(room, body, now, ctx);
+    case 'start': return actStart(room, body, now, ctx);
     case 'fill_bots': return actFillBots(room, body, now, ctx);
     case 'spin': return actSpin(room, body, now, ctx);
     case 'stop':
@@ -823,7 +860,8 @@ async function handler(req, res) {
 module.exports = handler;
 /* 단위 테스트용 내부 함수 노출 (Vercel은 handler만 호출합니다.) */
 module.exports.__internals = {
-  ROOM_VERSION, MAX_PLAYERS, START_TOKENS, SPIN_COST, STEAL_AMOUNT, JACKPOT_AMOUNT, WIN_TOKENS,
+  ROOM_VERSION, MAX_PLAYERS, MIN_PLAYERS, START_TOKENS, SPIN_COST, STEAL_AMOUNT, JACKPOT_AMOUNT, WIN_TOKENS,
+  canAutoStart,
   fmt, won, kstString, makeVoucher,
   MISS_SYMBOLS, BOT_POOL, P_PAIR_COMPLETE, P_OWN_JACKPOT, P_OWN_OTHER, P_OTHER_STEAL,
   pickReel1, pickReel2, pickReel3, pickTimedChar, singleChar, normalizeName, sanitizeRoom, freshRoom,

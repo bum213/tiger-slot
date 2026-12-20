@@ -157,7 +157,116 @@ const ownMissSeq = [0.0, 0.1, 0.0, 0.5, 0.2];                     // c1 기준: 
     ok(r.body.room.v === 3 && r.body.room.voucher === null, '방 문서 버전 v3 · 게임 중 교환권 없음');
 
     r = await post('jeju', 'c7', 'join', { name: '지각생' });
-    ok(r.status === 409 && r.body.error === 'game_in_progress', '게임 중 신규 입장 거부');
+    ok(r.status === 409 && r.body.error === 'room_full', '정원 5/5 게임 중 입장 거부 (409 room_full)', r.body);
+  }
+
+  /* ============================================================ 1-1. 2명 시작(자동 READY) · 2명 풀 스핀/정산 */
+  console.log('■ 1-1. 2명 시작 — 둘 다 READY면 자동 시작 · 2명 게임 스핀/뺏기/최후 생존 우승');
+  {
+    let r = await post('one1', 'o1', 'join', { name: '유재석' });
+    ok(r.body.ok, 'one1 유재석 입장 (1명)');
+    r = await post('one1', 'o1', 'start');
+    ok(r.status === 409 && r.body.error === 'not_enough_players', '1명일 때 start → 409 not_enough_players', r.body);
+
+    r = await post('two1', 't1', 'join', { name: '유재석' });
+    r = await post('two1', 't2', 'join', { name: '노홍철' });
+    ok(r.body.ok && r.body.room.players.length === 2, 'two1: 2명 입장');
+    r = await post('two1', 't1', 'ready', { ready: true });
+    ok(r.body.ok && r.body.room.phase === 'lobby' && !(r.body.result && r.body.result.started), '2명 중 1명만 READY → 아직 대기실');
+    r = await post('two1', 't2', 'ready', { ready: true });
+    ok(r.body.ok && r.body.room.phase === 'playing' && r.body.result.started === true && r.body.result.playerCount === 2, '2명 모두 READY → 자동 게임 시작 (started · playerCount 2)', r.body.result);
+    ok(r.body.room.players.every((p) => p.tokens === 500000 && p.status === 'playing'), '2명 모두 500,000원 · playing');
+    ok(r.body.room.log[0].type === 'start' && r.body.room.log[0].text === '🎉 2명 모두 READY! 게임 시작 — 각자 500,000원 지급!', '피드에 2명 시작 로그', r.body.room.log[0].text);
+
+    r = await spinFull('two1', 't1', ownJackpotSeq); // [0.0, 0.1, 0.0, 0.01] → 유·재·석
+    ok(r.body.you.spin.outcome === 'jackpot' && r.body.you.spin.r3 === '석' && r.body.you.tokens === 500000 - 5000 + 2000000, '2명 게임: 「유재석」 잭팟 +2,000,000원 (2,495,000원)', r.body.you.tokens);
+
+    r = await spinFull('two1', 't1', [0.5, 0.1, 0.0, 0.1, 0.0]); // 2명 풀 [유,노] → index 1 → 노·홍·철 뺏기
+    const t2p = r.body.room.players.find((p) => p.seat === 1);
+    ok(r.body.you.spin.outcome === 'steal' && r.body.you.spin.targetName === '노홍철' && r.body.you.spin.r1 === '노' && r.body.you.spin.r2 === '홍' && r.body.you.spin.r3 === '철', '2명 게임: 「노홍철」 뺏기', r.body.you.spin);
+    ok(r.body.you.tokens === 2495000 - 5000 + 200000 && t2p.tokens === 300000, '2명 게임: +200,000원 / 노홍철 500,000→300,000', { me: r.body.you.tokens, t2: t2p.tokens });
+
+    patchRoom('two1', (room) => { room.players[1].tokens = 5000; });
+    r = await post('two1', 't2', 'spin');
+    r = await post('two1', 't2', 'stop1', { char: '노' });
+    r = await post('two1', 't2', 'stop2', { char: '홍' });
+    queue(0.5, 0.2);
+    await sleep(360);
+    r = await post('two1', 't2', 'stop3');
+    ok(r.body.you.tokens === 0 && r.body.you.status === 'gameover', '2명 게임: t2 잔액 0원 → 게임 오버');
+    ok(r.body.room.phase === 'ended' && r.body.room.winner === '유재석' && r.body.room.winnerSeat === 0 && r.body.room.voucher === null, '2명 게임: 마지막 생존자 유재석 우승 (교환권 없음)', { phase: r.body.room.phase, winner: r.body.room.winner });
+    ok(r.body.room.log[0].type === 'winner' && r.body.room.log[0].text.startsWith('🏆 유재석 최종 우승!'), '2명 게임 우승 로그', r.body.room.log[0].text);
+
+    r = await post('two1', 't9', 'join', { name: '늦은자' });
+    ok(r.status === 409 && r.body.error === 'game_ended', '종료(ended) 방 입장 → 409 game_ended', r.body);
+  }
+
+  /* ============================================================ 1-2. 🚀 바로 시작(start) — 2~5명, READY 없이도 시작 */
+  console.log('■ 1-2. 🚀 바로 시작(start) — READY 하지 않아도 2명 이상이면 즉시 시작');
+  {
+    await post('start2', 's1', 'join', { name: '유재석' });
+    let r = await post('start2', 's2', 'join', { name: '노홍철' });
+    ok(r.body.room.players.every((p) => p.ready === false), 'start2: 2명 입장 · 아무도 READY 안 함');
+    r = await post('start2', 's1', 'start');
+    ok(r.body.ok && r.body.room.phase === 'playing' && r.body.result.started === true && r.body.result.playerCount === 2, '🚀 start → 2명 게임 즉시 시작', r.body.result);
+    ok(r.body.room.players.every((p) => p.ready === true && p.status === 'playing' && p.tokens === 500000), 'start: 전원 READY 처리 · 500,000원 · playing');
+    ok(r.body.room.log[0].type === 'start' && r.body.room.log[0].text === '🚀 유재석 님이 바로 시작! 2명 게임 시작 — 각자 500,000원 지급!', '피드에 바로 시작 로그', r.body.room.log[0].text);
+    r = await post('start2', 's1', 'start');
+    ok(r.status === 409 && r.body.error === 'not_in_lobby', '게임 중 start → 409 not_in_lobby');
+
+    await post('start3', 'a', 'join', { name: '김철수' });
+    await post('start3', 'b', 'join', { name: '이영희' });
+    await post('start3', 'c', 'join', { name: '박민수' });
+    r = await post('start3', 'b', 'start');
+    ok(r.body.ok && r.body.room.phase === 'playing' && r.body.room.players.length === 3 && r.body.room.players.every((p) => p.tokens === 500000), '3명 READY 없이 start → 3명 게임 시작', r.body.result);
+  }
+
+  /* ============================================================ 1-3. 게임 중 초대 합류(join during playing) */
+  console.log('■ 1-3. 게임 중 초대 합류 — 500,000원 지급 · 즉시 playing · 이름이 스핀 풀/피드에 반영');
+  {
+    await post('mid1', 'm1', 'join', { name: '유재석' });
+    await post('mid1', 'm2', 'join', { name: '노홍철' });
+    let r = await post('mid1', 'm1', 'start');
+    ok(r.body.room.phase === 'playing', 'mid1: 2명 게임 시작');
+
+    r = await post('mid1', 'm3', 'join', { name: '강하늘' });
+    ok(r.body.ok && r.body.result.joined === true && r.body.result.midGame === true && r.body.result.tokens === 500000, '게임 중 join → 합류 성공 (midGame · 500,000원)', r.body.result);
+    ok(r.body.you && r.body.you.name === '강하늘' && r.body.you.status === 'playing' && r.body.you.ready === true && r.body.you.tokens === 500000, '합류자 you: status playing · ready true · 500,000원', r.body.you);
+    const joined = r.body.room.players.find((p) => p.name === '강하늘');
+    ok(joined && joined.seat === 2 && joined.status === 'playing' && joined.tokens === 500000 && r.body.room.players.length === 3, '방 인원 3명 · 합류자 seat 2 배정');
+    ok(r.body.room.phase === 'playing' && r.body.room.log[0].type === 'join' && r.body.room.log[0].text === '🎉 강하늘 님이 게임에 합류했어요!', '피드에 합류 로그 「🎉 강하늘 님이 게임에 합류했어요!」', r.body.room.log[0]);
+
+    r = await post('mid1', 'm3', 'join', { name: '강하늘' });
+    ok(r.body.ok && r.body.result.rejoined === true && r.body.room.players.length === 3, '같은 clientId 재요청은 중복 추가 없이 기존 자리 유지');
+
+    r = await post('mid1', 'm3', 'spin');
+    ok(r.body.ok && r.body.you.tokens === 495000 && r.body.you.spin.step === 1, '합류자 SPIN: -5,000원 (500,000→495,000)');
+    r = await post('mid1', 'm3', 'stop1', { char: '강' });
+    ok(r.body.ok && r.body.result.chosen === true && r.body.result.char === '강', '합류자 이름 첫 글자 「강」 선택 인정 (chosen=true)');
+    queue(0.01);
+    r = await post('mid1', 'm3', 'stop2', { char: '하' });
+    ok(r.body.ok && r.body.result.chosen === true && r.body.result.char === '하', '합류자 이름 둘째 글자 「하」 선택 인정 (chosen=true)');
+    await sleep(360);
+    r = await post('mid1', 'm3', 'stop3');
+    ok(r.body.you.spin.outcome === 'jackpot' && r.body.you.spin.r3 === '늘' && r.body.you.tokens === 495000 + 2000000, '합류자 「강하늘」 잭팟 +2,000,000원', r.body.you.spin);
+
+    r = await post('mid1', 'm1', 'spin');
+    queue(0.8);
+    r = await post('mid1', 'm1', 'stop1');
+    ok(r.body.ok && r.body.result.chosen === false && r.body.result.char === '강', '랜덤 풀에 합류자 첫 글자 「강」 포함 (3명 중 0.8 → 강)', r.body.result);
+    r = await post('mid1', 'm1', 'stop2', { char: '재' });
+    ok(r.body.ok && r.body.result.chosen === true && r.body.result.char === '재', '기존 플레이어 STOP 2 「재」 고정');
+    queue(0.5, 0.2);
+    await sleep(360);
+    r = await post('mid1', 'm1', 'stop3');
+    ok(r.body.you.spin.done === true && r.body.you.spin.outcome === 'miss', 'mid1 스핀 정상 종료 (미스)');
+
+    r = await post('mid1', 'm4', 'join', { name: '박민수' });
+    ok(r.body.ok && r.body.result.midGame === true && r.body.room.players.length === 4, '4번째 게임 중 합류');
+    r = await post('mid1', 'm5', 'join', { name: '최지우' });
+    ok(r.body.ok && r.body.result.midGame === true && r.body.room.players.length === 5, '5번째 게임 중 합류 (정원)');
+    r = await post('mid1', 'm6', 'join', { name: '한지민' });
+    ok(r.status === 409 && r.body.error === 'room_full', '정원 5/5 게임 중 6번째 입장 거부 (409 room_full)', r.body);
   }
 
   /* ============================================================ 2. SPIN / STOP / 확률 고정 결과 */

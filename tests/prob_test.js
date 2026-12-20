@@ -83,10 +83,65 @@ ok(I.STEAL_AMOUNT === 200000, 'STEAL_AMOUNT = 200000 (20만원)');
 ok(I.JACKPOT_AMOUNT === 2000000, 'JACKPOT_AMOUNT = 2000000 (200만원)');
 ok(I.WIN_TOKENS === 10000000, 'WIN_TOKENS = 10000000 (1,000만원)');
 ok(I.ROOM_VERSION === 3, 'ROOM_VERSION = 3 (v2 이하 방 초기화)');
+ok(I.MIN_PLAYERS === 2, 'MIN_PLAYERS = 2 (2명부터 시작)');
 ok(I.P_OWN_JACKPOT === 0.10, 'P_OWN_JACKPOT = 0.10');
 ok(I.P_OWN_OTHER === 0.25, 'P_OWN_OTHER = 0.25 유지');
 ok(I.P_OTHER_STEAL === 0.50, 'P_OTHER_STEAL = 0.50');
 ok(I.won(500000) === '500,000원' && I.won(-5000) === '-5,000원' && I.won(10000000) === '10,000,000원', '금액 표기 won() — 500,000원 · -5,000원 · 10,000,000원');
+
+console.log('■ 2~5명 시작 환경 — MIN_PLAYERS · canAutoStart · 2명 풀 확률/정산');
+ok(I.MIN_PLAYERS === 2 && I.MAX_PLAYERS === 5, 'MIN_PLAYERS = 2 · MAX_PLAYERS = 5 (2~5명 시작)');
+{
+  const mk = (names, ready, phase) => ({ phase: phase || 'lobby', players: names.map((n, i) => mkPlayer(i, n, { ready: ready == null ? true : ready[i] })) });
+  ok(I.canAutoStart(mk(['김철수'])) === false, '1명 READY → 자동 시작 안 함');
+  ok(I.canAutoStart(mk(['김철수', '이영희'])) === true, '2명 모두 READY → 자동 시작');
+  ok(I.canAutoStart(mk(['김철수', '이영희'], [true, false])) === false, '2명 중 1명만 READY → 아직 시작 안 함');
+  ok(I.canAutoStart(mk(['김철수', '이영희', '박민수', '최지우', '한지민'])) === true, '5명 모두 READY → 자동 시작');
+  ok(I.canAutoStart(mk(['김철수', '이영희'], [true, true], 'playing')) === false, '이미 playing 인 방은 자동 시작 대상 아님');
+}
+
+console.log('■ 2명 플레이 — pickReel1/2/3 · settle (2명 풀에서 정상 동작)');
+{
+  const players = [mkPlayer(0, '김철수'), mkPlayer(1, '이영희')];
+  const cnt = {};
+  for (let i = 0; i < 50000; i++) { const c = I.pickReel1(players); cnt[c] = (cnt[c] || 0) + 1; }
+  ok(Object.keys(cnt).sort().join('') === '김이'.split('').sort().join(''), '2명 pickReel1: 두 사람 첫 글자만 나옴', cnt);
+  near(cnt['김'] / 50000, 0.5, 0.02, '2명 pickReel1: 김 ≈ 50%');
+  let pair = 0;
+  for (let i = 0; i < 50000; i++) {
+    const r1 = I.pickReel1(players);
+    const r2 = I.pickReel2(players, r1);
+    if (players.some((p) => p.name[0] === r1 && p.name[1] === r2)) pair++;
+  }
+  near(pair / 50000, 0.70, 0.01, '2명 pickReel2: 짝 완성 0.4 + 균등 0.6×0.5 = 0.70 이론값 일치');
+  let jp = 0, miss = 0, bad = 0;
+  for (let i = 0; i < 60000; i++) {
+    const r = I.pickReel3(players, players[0], '김', '철');
+    if (r.outcome === 'jackpot') { jp++; if (r.char !== '수') bad++; }
+    else if (r.outcome === 'miss') miss++; else bad++;
+  }
+  near(jp / 60000, 0.10, 0.006, '2명 pickReel3: 내 앞 2글자 일치 → 잭팟 ≈ 10%');
+  near(miss / 60000, 0.90, 0.006, '2명 pickReel3: 나머지 ≈ 90% 미스');
+  ok(bad === 0, '2명 pickReel3: 결과 일관성', bad);
+  let st = 0;
+  for (let i = 0; i < 60000; i++) { const r = I.pickReel3(players, players[0], '이', '영'); if (r.outcome === 'steal' && r.targetSeat === 1) st++; }
+  near(st / 60000, 0.50, 0.008, '2명 pickReel3: 남의 앞 2글자 일치 → 뺏기 ≈ 50%');
+
+  const room = I.freshRoom('unit_two');
+  room.players = [mkPlayer(0, '김철수', { tokens: 0 }), mkPlayer(1, '이영희', { tokens: 500000 })];
+  room.phase = 'playing';
+  room.players[0].spin = { id: 't', startedAt: Date.now(), step: 3, r1: '김', r2: '철', r3: null, stop2At: Date.now(), done: false, outcome: null, delta: null, targetSeat: null, targetName: null };
+  I.resolveSpin(room, room.players[0], { char: '💎', outcome: 'miss', targetSeat: null }, Date.now());
+  ok(room.players[0].status === 'gameover' && room.players[0].tokens === 0, '2명 게임: 0원 → 게임 오버');
+  ok(room.phase === 'ended' && room.winner === '이영희' && room.players[1].status === 'winner' && room.voucher === null, '2명 게임: 마지막 생존자 우승 (교환권 없음)');
+
+  const room2 = I.freshRoom('unit_two2');
+  room2.players = [mkPlayer(0, '김철수', { tokens: 8000000 }), mkPlayer(1, '이영희')];
+  room2.phase = 'playing';
+  room2.players[0].spin = { id: 't2', startedAt: Date.now(), step: 3, r1: '김', r2: '철', r3: null, stop2At: Date.now(), done: false, outcome: null, delta: null, targetSeat: null, targetName: null };
+  I.resolveSpin(room2, room2.players[0], { char: '수', outcome: 'jackpot', targetSeat: 0 }, Date.now());
+  ok(room2.phase === 'ended' && room2.winner === '김철수' && room2.voucher && /^EUNJIN-/.test(room2.voucher.code), '2명 게임: 10,000,000원 달성 즉시 우승 + 우승 교환권');
+}
 
 console.log('■ pickReel3 — 내 이름 1·2글자 일치 (잭팟 10% / 같은 앞2글자 타인 25% / 미스 65%)');
 {

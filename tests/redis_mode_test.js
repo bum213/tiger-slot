@@ -148,6 +148,30 @@ const post = (room, cid, action, extra) => call('POST', Object.assign({ room, cl
   ok(r.body.ok && r.body.room.v === 3 && r.body.room.phase === 'lobby' && r.body.room.players.length === 0, 'v2(시작 10만원) 방 문서 → v3 새 방으로 자동 초기화', { v: r.body.room.v, phase: r.body.room.phase, players: r.body.room.players.length });
   ok(migrated2.v === 3 && migrated2.log.some((e) => String(e.text).includes('은진랜드')), '초기화된 v2→v3 방 문서가 Redis에 저장 + 안내 로그', migrated2.log[0] && migrated2.log[0].text);
 
+  // 2명 시작(자동 READY) + 🚀 바로 시작 + 게임 중 초대 합류 (Redis 경로)
+  await post('r2', 'p1', 'join', { name: '유재석' });
+  await post('r2', 'p2', 'join', { name: '노홍철' });
+  r = await post('r2', 'p1', 'ready', { ready: true });
+  ok(r.body.ok && r.body.room.phase === 'lobby', 'Redis 경로: 2명 중 1명 READY → 아직 대기실');
+  r = await post('r2', 'p2', 'ready', { ready: true });
+  ok(r.body.ok && r.body.room.phase === 'playing' && r.body.result.started === true && r.body.result.playerCount === 2
+    && r.body.room.log[0].text === '🎉 2명 모두 READY! 게임 시작 — 각자 500,000원 지급!',
+    'Redis 경로: 2명 모두 READY → 자동 게임 시작 (2명 · 500,000원)', r.body.result);
+  r = await post('r2', 'p3', 'join', { name: '강하늘' });
+  ok(r.body.ok && r.body.result.midGame === true && r.body.you.tokens === 500000 && r.body.you.status === 'playing'
+    && r.body.room.log[0].text === '🎉 강하늘 님이 게임에 합류했어요!',
+    'Redis 경로: 게임 중 초대 합류 → 500,000원 · 즉시 playing · 합류 로그', r.body.result);
+  const r2stored = JSON.parse(store.get('ts:room:r2'));
+  ok(r2stored.players.length === 3 && r2stored.players.find((p) => p.name === '강하늘').tokens === 500000 && r2stored.players.find((p) => p.name === '강하늘').status === 'playing',
+    'Redis 저장 문서에 게임 중 합류자 저장 (3명 · 강하늘 500,000원 playing)');
+  r = await post('r2', 'p3', 'spin');
+  ok(r.body.ok && r.body.you.tokens === 495000, 'Redis 경로: 합류자 SPIN -5,000원 (500,000→495,000)');
+  await post('r3', 's1', 'join', { name: '김철수' });
+  await post('r3', 's2', 'join', { name: '이영희' });
+  r = await post('r3', 's1', 'start');
+  ok(r.body.ok && r.body.room.phase === 'playing' && r.body.result.playerCount === 2 && r.body.room.log[0].text === '🚀 김철수 님이 바로 시작! 2명 게임 시작 — 각자 500,000원 지급!',
+    'Redis 경로: 🚀 바로 시작(start) 2명 게임', r.body.log && r.body.room.log[0]);
+
   // 잘못된 토큰 → 502 storage_error
   process.env.KV_REST_API_TOKEN = 'wrong';
   r = await post('r1', 'c2', 'join', { name: '이영희' });

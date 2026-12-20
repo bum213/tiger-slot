@@ -15,6 +15,7 @@ import re
 import subprocess
 import sys
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -28,6 +29,7 @@ NODE = os.environ.get("NODE_BIN", "node")
 SHOTS = ROOT / "tests" / "tmp" / "shots"
 SHOTS.mkdir(parents=True, exist_ok=True)
 PREVIEW = WORKSPACE / "downloads" / "eunjinland-preview.png"
+TUTORIAL_PREVIEW = WORKSPACE / "downloads" / "eunjinland-tutorial-1.png"
 DESKTOP_PREVIEW = WORKSPACE / "downloads" / "eunjinland-preview-desktop.png"
 
 PASS = 0
@@ -696,7 +698,7 @@ def main():
             p1.click("#btnJoin")
             p1.wait_for_selector("#viewLobby:not(.hidden)")
             wait_text(p1, "#seats", "김철수")
-            check(p1.inner_text("#lobbySub").strip() == "READY 0/5", "대기실: READY 0/5")
+            check(p1.inner_text("#lobbySub").strip() == "READY 0/1명 · 1/5자리", "대기실: READY 0/1명 · 1/5자리")
             check(p1.is_visible("#btnFillBots"), "1명일 때 🧪 봇 채우기 버튼 보임")
             hero_txt = p1.inner_text("#viewLobby .lobby-hero")
             check(p1.is_visible("#viewLobby .lobby-hero .mascot-lg img") and "은진랜드에 오신 걸 환영해요" in hero_txt and "50만원" in hero_txt and "1,000만원" in hero_txt and "우승 교환권" in hero_txt,
@@ -709,7 +711,7 @@ def main():
             for cid, name in others:
                 r = api(room, cid, "join", name=name)
                 check(r.get("ok") and r["room"]["players"][-1]["name"] == name, f"{name} 입장(API)")
-            p1.wait_for_function("() => document.getElementById('lobbySub').textContent.includes('READY 0/5')")
+            p1.wait_for_function("() => document.getElementById('lobbySub').textContent.includes('READY 0/5명')")
             wait_text(p1, "#seats", "한지민")
             seats_txt = p1.text_content("#seats")
             check(all(n in seats_txt for _, n in others) and "김철수" in seats_txt, "5명 좌석 카드 모두 표시", seats_txt)
@@ -718,7 +720,7 @@ def main():
 
             # READY: p1 UI 로, 나머지 API 로. 5번째에 시작 + 튜토리얼 자동
             p1.click("#btnReady")
-            wait_text(p1, "#lobbySub", "READY 1/5")
+            wait_text(p1, "#lobbySub", "READY 1/5명")
             check("준비 완료" in p1.inner_text("#btnReady"), "READY 후 버튼이 '준비 완료'로 바뀜")
             for cid, _ in others[:3]:
                 r = api(room, cid, "ready", ready=True)
@@ -727,93 +729,101 @@ def main():
             check(r["room"]["phase"] == "playing" and (r.get("result") or {}).get("started"), "5번째 READY → 게임 시작")
             p1.wait_for_selector("#tutorialModal:not(.hidden)", timeout=6000)
             tut = p1.inner_text("#tutorialModal")
-            check("🎡 은진랜드 게임 방법" in tut, "게임 시작 시 인터랙티브 튜토리얼 모달 자동 표시 (은진랜드)")
-            check(p1.locator("#tutorialModal .tut-dots .tut-dot").count() == 4, "튜토리얼 진행 점 4개 (4단계)")
-            check(p1.locator("#tutorialModal .tut-step.active").get_attribute("data-step") == "1", "처음 열면 1단계(기본 룰 & 원 단위) 활성")
-            tut1 = p1.inner_text("#tutorialModal .tut-step.active")
-            for kw in ["기본 룰", "시작 잔액", "50만원", "1회 스핀", "-5,000원", "0원", "500,000원", "1·2번", "STOP", "3번", "랜덤", "10,000,000원", "우승"]:
-                check(kw in tut1, f"1단계 핵심 문구 포함: {kw}")
-            check(p1.locator("#tutorialModal .tut-step[data-step='1'] .tut-list li").count() == 4, "1단계 규칙 4줄로 간결")
-            tut_rows = [p1.locator("#tutorialModal .tut-step[data-step='1'] .tut-list li").nth(i).inner_text().strip() for i in range(4)]
-            check(all(len(r) <= 34 for r in tut_rows), "튜토리얼 각 줄이 한눈에 읽히는 짧은 길이(≤34자)", tut_rows)
-            tut_title_px = float(p1.evaluate("parseFloat(getComputedStyle(document.querySelector('#tutorialModal .tut-top')).fontSize)"))
-            tut_body_px = float(p1.evaluate("parseFloat(getComputedStyle(document.querySelector('#tutorialModal .tut-step.active .tut-list li')).fontSize)"))
-            tut_lh_px = float(p1.evaluate("parseFloat(getComputedStyle(document.querySelector('#tutorialModal .tut-step.active .tut-list li')).lineHeight)"))
-            check(tut_title_px >= 19.5, f"튜토리얼 제목 글씨 크게 (≥20px, 측정 {tut_title_px}px)", tut_title_px)
-            check(tut_body_px >= 15.5, f"튜토리얼 본문 글씨 크게 (≥16px, 측정 {tut_body_px}px)", tut_body_px)
-            check(tut_lh_px >= tut_body_px * 1.4, f"튜토리얼 줄간격 넉넉 (line-height {tut_lh_px}px)", tut_lh_px)
-            check(p1.locator("#tutorialModal .tut-guide .mascot-avatar img").count() == 1 and p1.evaluate("() => { const i = document.querySelector('#tutorialModal .tut-guide img'); return !!(i && i.complete && i.naturalWidth > 0); }"),
-                  "튜토리얼 마스코트 가이드 아바타 로드")
-            check("안녕" in p1.inner_text("#tutGuideText") and "50만원" in p1.inner_text("#tutGuideText"), "1단계 마스코트 가이드 멘트", p1.inner_text("#tutGuideText"))
-            check(p1.is_disabled("#tutPrev") and "이전" in p1.inner_text("#tutPrev"), "1단계: '이전' 버튼 비활성")
-            check(p1.is_visible("#tutNext") and "다음" in p1.inner_text("#tutNext"), "1단계: '다음' 버튼 표시")
-            check(p1.is_visible("#tutSkip") and "바로 시작" in p1.inner_text("#tutSkip"), "1단계: '바로 시작' 버튼 표시")
+            check("은진랜드 게임 방법" in tut, "게임 시작 시 5장 카드 튜토리얼 모달 자동 표시 (은진랜드)")
+            check(p1.locator("#tutorialModal .tut-dots .tut-dot").count() == 5, "튜토리얼 카드 5장 (진행 점 5개)")
+            check(p1.locator("#tutorialModal .tut-slide").count() == 5, "튜토리얼 슬라이드 5장")
+            check(p1.locator("#tutorialModal .tut-step, #btnTutSpin, #btnTutJackpot, #btnTutSteal").count() == 0, "기존 4단계 인터랙티브 미니게임 제거 — 카드 넘기기 방식")
+            check(p1.locator("#tutorialModal .tut-slide.active").get_attribute("data-step") == "1", "처음 열면 카드 1/5 활성")
+            check(p1.inner_text("#tutCount").replace(" ", "") == "1/5" and p1.inner_text("#tutNow").strip() == "1", "진행 표시 '1 / 5'", p1.inner_text("#tutCount"))
+            check(p1.locator("#tutorialModal #tutDots .tut-dot.on").get_attribute("data-step") == "1", "1번 진행 점 활성")
+            s1 = p1.inner_text("#tutorialModal .tut-slide.active")
+            for kw in ["💰", "시드머니", "500,000원", "50만 원"]:
+                check(kw in s1, f"카드 1/5 문구 포함: {kw}", s1)
+            check(p1.locator("#tutorialModal .tut-slide[aria-hidden='false']").count() == 1, "한 번에 카드 1장만 표시(aria-hidden=false 1개)")
+            t_big_px = float(p1.evaluate("parseFloat(getComputedStyle(document.querySelector('#tutorialModal .tut-slide.active .tut-big')).fontSize)"))
+            t_desc_px = float(p1.evaluate("parseFloat(getComputedStyle(document.querySelector('#tutorialModal .tut-slide.active .tut-desc')).fontSize)"))
+            t_title_px = float(p1.evaluate("parseFloat(getComputedStyle(document.querySelector('#tutorialModal .tut-top')).fontSize)"))
+            t_emoji_px = float(p1.evaluate("parseFloat(getComputedStyle(document.querySelector('#tutorialModal .tut-slide.active .tut-emoji')).fontSize)"))
+            check(t_big_px >= 38, f"카드 핵심 금액 큰 글씨 (≥38px, 측정 {t_big_px}px)", t_big_px)
+            check(t_desc_px >= 17, f"카드 설명 큰 글씨 (≥17px, 측정 {t_desc_px}px)", t_desc_px)
+            check(t_title_px >= 16 and t_emoji_px >= 50, f"제목·이모지 크게 (제목 {t_title_px}px · 이모지 {t_emoji_px}px)", (t_title_px, t_emoji_px))
+            modal_box = p1.locator("#tutorialModal .tut-card").bounding_box()
+            check(bool(modal_box) and modal_box["height"] <= 844 * 0.92, "튜토리얼 카드가 한 화면 안에 여유롭게 들어옴", modal_box)
+            check(p1.evaluate("() => { const m = document.querySelector('#tutorialModal .tut-card'); return m.scrollHeight <= m.clientHeight + 1; }"), "튜토리얼 모달 내부 스크롤 없음")
+            check(p1.locator("#tutorialModal .tut-top .mascot-avatar img").count() == 1 and p1.evaluate("() => { const i = document.querySelector('#tutorialModal .tut-top img'); return !!(i && i.complete && i.naturalWidth > 0); }"),
+                  "튜토리얼 상단 마스코트 아바타 로드")
+            check(p1.is_disabled("#tutPrev") and "이전" in p1.inner_text("#tutPrev"), "카드 1/5: '← 이전' 버튼 비활성")
+            check(p1.is_visible("#tutNext") and "다음" in p1.inner_text("#tutNext"), "카드 1/5: '다음 →' 버튼 표시")
+            check(p1.is_visible("#tutSkip") and "바로 시작" in p1.inner_text("#tutSkip"), "카드 1/5: '바로 시작' 건너뛰기 링크 표시")
+            check(not p1.is_visible("#tutClose"), "카드 1/5: '🚀 게임 시작하기' 버튼은 숨김")
+            TUTORIAL_PREVIEW.parent.mkdir(parents=True, exist_ok=True)
+            p1.screenshot(path=str(TUTORIAL_PREVIEW))
+            check(TUTORIAL_PREVIEW.exists() and TUTORIAL_PREVIEW.stat().st_size > 20000, "튜토리얼 카드 1/5 미리보기 저장: downloads/eunjinland-tutorial-1.png")
             p1.screenshot(path=str(SHOTS / "02_tutorial.png"))
 
-            # --- Step 2: 직접 눌러보는 미니 스핀 체험
-            p1.click("#tutNext")
-            p1.wait_for_function("() => document.querySelector('#tutorialModal .tut-step.active').dataset.step === '2'")
-            tut2 = p1.inner_text("#tutorialModal .tut-step.active")
-            check("직접 눌러보는 미니 스핀" in tut2 and "1번" in tut2 and "2번" in tut2 and "랜덤" in tut2, "2단계: 미니 스핀 체험 안내")
-            check("STOP" in p1.inner_text("#tutGuideText") and "랜덤" in p1.inner_text("#tutGuideText"), "2단계 마스코트 가이드 멘트 변경", p1.inner_text("#tutGuideText"))
-            check(p1.is_visible("#btnTutSpin") and "체험 스핀" in p1.inner_text("#btnTutSpin"), "2단계: '🎰 체험 스핀 해보기' 버튼")
-            check(p1.inner_text("#tutBal").strip() == "500,000원", "2단계: 체험 잔액 시작 500,000원")
-            p1.click("#btnTutSpin")
-            check(p1.inner_text("#tutBal").strip() == "495,000원", "체험 스핀 클릭 → 즉시 -5,000원 차감 (500,000→495,000)")
-            check("STOP" in p1.inner_text("#tutOutcome") or "5,000원" in p1.inner_text("#tutOutcome"), "체험 스핀 진행 상태 메시지 표시")
-            p1.wait_for_function("() => document.getElementById('tutOutcome').textContent.includes('잭팟') && document.getElementById('tutBal').textContent.trim() === '2,495,000원'", timeout=4000)
-            check(p1.inner_text("#tutR1").strip() == "김" and p1.inner_text("#tutR2").strip() == "철" and p1.inner_text("#tutR3").strip() == "수",
-                  "체험 스핀 결과 3릴: 김·철·수 (STOP 1 → STOP 2 → 3번 랜덤)")
-            check("👑 잭팟" in p1.inner_text("#tutOutcome") and "+2,000,000원" in p1.inner_text("#tutOutcome"),
-                  "체험 스핀 결과 배지: 👑 잭팟 +2,000,000원", p1.inner_text("#tutOutcome"))
-            check(p1.locator("#tutorialModal .tut-reel.win").count() == 3, "체험 잭팟: 3릴 골드 win 강조")
-            p1.screenshot(path=str(SHOTS / "02b_tutorial_demo.png"))
-            p1.wait_for_function("() => !document.getElementById('btnTutSpin').disabled")
-            p1.click("#btnTutSpin")
-            p1.wait_for_function("() => document.getElementById('tutOutcome').textContent.includes('뺏기')", timeout=4000)
-            check("+200,000원" in p1.inner_text("#tutOutcome") and p1.inner_text("#tutBal").strip() == "2,690,000원",
-                  "체험 스핀 2회차: 😈 뺏기 +200,000원 · 체험 잔액 2,690,000원", p1.inner_text("#tutOutcome"))
+            # --- 카드 넘기기: 다음 → (2/5 ~ 5/5) 각 카드의 핵심 문구·큰 글씨·버튼 상태
+            cards_expect = [
+                (2, ["🎰", "한 판", "5,000원", "타이밍 스탑", "랜덤"]),
+                (3, ["👑", "내 이름", "잭팟", "+2,000,000원", "200만 원"]),
+                (4, ["😈", "남의 이름", "200,000원", "20만 원", "뺏기"]),
+                (5, ["🏆", "10,000,000원", "우승 교환권", "0원 되면 탈락"]),
+            ]
+            prev_tf = ""
+            for step_no, kws in cards_expect:
+                p1.click("#tutNext")
+                p1.wait_for_function(f"() => document.querySelector('#tutorialModal .tut-slide.active').dataset.step === '{step_no}'")
+                p1.wait_for_timeout(340)
+                s = p1.inner_text("#tutorialModal .tut-slide.active")
+                for kw in kws:
+                    check(kw in s, f"카드 {step_no}/5 문구 포함: {kw}", s)
+                check(p1.inner_text("#tutCount").replace(" ", "") == f"{step_no}/5", f"진행 표시 '{step_no} / 5'", p1.inner_text("#tutCount"))
+                check(p1.locator("#tutorialModal #tutDots .tut-dot.on").get_attribute("data-step") == str(step_no), f"{step_no}번 진행 점 활성")
+                tf = p1.evaluate("document.getElementById('tutTrack').style.transform")
+                check(f"-{(step_no - 1) * 100}%" in tf and tf != prev_tf, f"카드 {step_no}/5: 트랙이 가로로 슬라이드 이동 ({tf})", tf)
+                prev_tf = tf
+                if step_no == 5:
+                    check(p1.is_visible("#tutClose") and "🚀 게임 시작하기" in p1.inner_text("#tutClose"), "카드 5/5: 메인 버튼 '🚀 게임 시작하기' 표시")
+                    check(not p1.is_visible("#tutNext") and not p1.is_visible("#tutSkip"), "카드 5/5: '다음'·'바로 시작' 숨김")
+                    check(p1.is_enabled("#tutPrev"), "카드 5/5: '← 이전' 버튼 활성")
+                    s5_big_px = float(p1.evaluate("parseFloat(getComputedStyle(document.querySelector('#tutorialModal .tut-slide.active .tut-big')).fontSize)"))
+                    check(s5_big_px >= 38, f"카드 5/5 핵심 금액 큰 글씨 (≥38px, 측정 {s5_big_px}px)", s5_big_px)
+                    p1.screenshot(path=str(SHOTS / "02c_tutorial_card5.png"))
 
-            # --- Step 3: 잭팟 & 뺏기 시뮬레이션 토글
-            p1.click("#tutNext")
-            p1.wait_for_function("() => document.querySelector('#tutorialModal .tut-step.active').dataset.step === '3'")
-            check("잭팟 & 뺏기 시뮬레이션" in p1.inner_text("#tutorialModal .tut-step.active"), "3단계: 잭팟 & 뺏기 시뮬레이션")
-            check("잭팟" in p1.inner_text("#tutGuideText") and "뺏기" in p1.inner_text("#tutGuideText"), "3단계 마스코트 가이드 멘트 변경", p1.inner_text("#tutGuideText"))
-            check("👑 내 이름 3글자 (+200만원)" in p1.inner_text("#btnTutJackpot") and "😈 남의 이름 3글자 (20만원 뺏기)" in p1.inner_text("#btnTutSteal"),
-                  "3단계 토글 버튼 문구: 내 이름 +200만원 / 남의 이름 20만원 뺏기")
-            p1.click("#btnTutJackpot")
-            p1.wait_for_function("() => document.getElementById('tutSimResult').classList.contains('jackpot')")
-            sim_j = p1.inner_text("#tutSimResult")
-            check("+2,000,000원" in sim_j and "잭팟" in sim_j and p1.evaluate("document.getElementById('btnTutJackpot').classList.contains('active')"),
-                  "잭팟 시뮬레이션: 👑 +2,000,000원 결과·활성 표시", sim_j)
-            p1.click("#btnTutSteal")
-            p1.wait_for_function("() => document.getElementById('tutSimResult').classList.contains('steal')")
-            sim_s = p1.inner_text("#tutSimResult")
-            check("+200,000원" in sim_s and "뺏기" in sim_s and p1.evaluate("document.getElementById('btnTutSteal').classList.contains('active')"),
-                  "뺏기 시뮬레이션: 😈 +200,000원 결과·활성 표시", sim_s)
+            # --- 터치 스와이프: 카드 5/5에서 오른쪽 스와이프 → 4/5, 왼쪽 스와이프 → 5/5
+            def swipe_tutorial(page, dx):
+                page.evaluate("""(dx) => {
+                    const vp = document.getElementById('tutViewport');
+                    const r = vp.getBoundingClientRect();
+                    const x0 = r.left + r.width / 2, y = r.top + r.height / 2;
+                    const o = { bubbles: true, cancelable: true, pointerId: 21, isPrimary: true, pointerType: 'touch' };
+                    vp.dispatchEvent(new PointerEvent('pointerdown', Object.assign({ clientX: x0, clientY: y }, o)));
+                    vp.dispatchEvent(new PointerEvent('pointerup', Object.assign({ clientX: x0 + dx, clientY: y }, o)));
+                }""", dx)
+            p1.wait_for_timeout(320)
+            swipe_tutorial(p1, 160)
+            p1.wait_for_function("() => document.querySelector('#tutorialModal .tut-slide.active').dataset.step === '4'", timeout=3000)
+            check(p1.inner_text("#tutCount").replace(" ", "") == "4/5", "터치 스와이프 오른쪽 → 카드 4/5", p1.inner_text("#tutCount"))
+            p1.wait_for_timeout(320)
+            swipe_tutorial(p1, -160)
+            p1.wait_for_function("() => document.querySelector('#tutorialModal .tut-slide.active').dataset.step === '5'", timeout=3000)
+            check(p1.inner_text("#tutCount").replace(" ", "") == "5/5", "터치 스와이프 왼쪽 → 카드 5/5", p1.inner_text("#tutCount"))
+            p1.wait_for_timeout(320)
+            swipe_tutorial(p1, -160)
+            p1.wait_for_timeout(150)
+            check(p1.inner_text("#tutNow").strip() == "5", "마지막 카드 5/5에서 왼쪽 스와이프해도 5/5 유지")
 
-            # --- Step 4: 1,000만원 달성 & 우승 교환권 미리보기 + 게임 시작하기
-            p1.click("#tutNext")
-            p1.wait_for_function("() => document.querySelector('#tutorialModal .tut-step.active').dataset.step === '4'")
-            tut4 = p1.inner_text("#tutorialModal .tut-step.active")
-            check("1,000만원 달성" in tut4 and "🎡 은진랜드 우승 교환권" in tut4 and "10,000,000원+" in tut4 and "EUNJIN-XXXX-XXXX" in tut4,
-                  "4단계: 🎡 은진랜드 우승 교환권 미리보기")
-            check("10,000,000원" in p1.inner_text("#tutGuideText") and "교환권" in p1.inner_text("#tutGuideText"), "4단계 마스코트 가이드 멘트 변경", p1.inner_text("#tutGuideText"))
-            check(p1.locator("#tutorialModal .tut-step[data-step='4'] .voucher-emblem img").count() == 1 and p1.evaluate("() => { const i = document.querySelector('#tutorialModal .tut-step[data-step=\"4\"] .voucher-emblem img'); return !!(i && i.complete && i.naturalWidth > 0); }"),
-                  "4단계: 교환권 미리보기에 마스코트 엠블럼 탑재")
-            check(p1.is_visible("#tutClose") and "🚀 게임 시작하기" in p1.inner_text("#tutClose"), "4단계: '🚀 게임 시작하기' 버튼 표시")
-            check(not p1.is_visible("#tutNext") and not p1.is_visible("#tutSkip"), "4단계: 다음·바로 시작 숨김")
-            check(p1.is_enabled("#tutPrev"), "4단계: 이전 버튼 활성")
-            p1.screenshot(path=str(SHOTS / "02c_tutorial_voucher.png"))
+            # --- 카드 1/5로 점(탭) 클릭 이동 → '바로 시작'으로 닫기
             p1.click("#tutDots .tut-dot[data-step='1']")
-            check(p1.locator("#tutorialModal .tut-step.active").get_attribute("data-step") == "1", "진행 점(탭) 클릭 → 1단계로 바로 이동")
+            p1.wait_for_function("() => document.querySelector('#tutorialModal .tut-slide.active').dataset.step === '1'", timeout=3000)
+            check(p1.locator("#tutorialModal .tut-slide.active").get_attribute("data-step") == "1", "진행 점 클릭 → 카드 1/5로 바로 이동")
             p1.click("#tutSkip")
             p1.wait_for_function("() => document.getElementById('tutorialModal').classList.contains('hidden')")
-            # ? 버튼으로 다시 열기 → 1단계부터 · ✕ 로 닫기
+            # ? 버튼으로 다시 열기 → 카드 1/5부터 · ✕ 로 닫기
             p1.click("#btnTutorial")
             p1.wait_for_selector("#tutorialModal:not(.hidden)", timeout=3000)
-            check(p1.locator("#tutorialModal .tut-step.active").get_attribute("data-step") == "1", "? 버튼으로 다시 열면 1단계부터")
+            check(p1.inner_text("#tutCount").replace(" ", "") == "1/5", "? 버튼으로 다시 열면 카드 1/5부터")
             p1.click("#tutX")
+            p1.wait_for_function("() => document.getElementById('tutorialModal').classList.contains('hidden')")
             p1.wait_for_function("() => document.getElementById('tutorialModal').classList.contains('hidden')")
             p1.wait_for_selector("#viewGame:not(.hidden)")
             p1.wait_for_function("() => document.querySelectorAll('#cards .pcard').length === 5")
@@ -1285,11 +1295,146 @@ def main():
             p1.screenshot(path=str(SHOTS / "06_ended.png"))
             p1.click("#btnEndedReset")
             p1.wait_for_selector("#viewLobby:not(.hidden)", timeout=6000)
-            p1.wait_for_function("() => document.getElementById('lobbySub').textContent.trim() === 'READY 0/5'")
-            check("READY 0/5" in p1.inner_text("#lobbySub"), "🔄 새 게임 → 로비 복귀, 전원 미READY")
+            p1.wait_for_function("() => document.getElementById('lobbySub').textContent.includes('READY 0/5명')")
+            check(p1.inner_text("#lobbySub").strip() == "READY 0/5명 · 5/5자리", "🔄 새 게임 → 로비 복귀, 전원 미READY")
             check(p1.locator("#seats .seat:not(.empty)").count() == 5, "로비에 5명 유지")
             p1.screenshot(path=str(SHOTS / "07_lobby_after_reset.png"))
             ctx1.close()
+
+            # ======================================================= B. 2명 시작·게임 중 초대 합류·초대 링크 복사
+            print("■ B. 2명 시작(🚀 게임 시작) · 🔗 초대 링크 복사 · ?room= 게임 중 초대 합류")
+            two = "e2e_two"
+            ctxa = new_mobile_ctx()
+            ctxa.grant_permissions(["clipboard-read", "clipboard-write"])
+            pa = ctxa.new_page()
+            pa.on("console", lambda m: errors.append("console: " + m.text) if m.type == "error" else None)
+            pa.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
+            pa.goto(f"{BASE}/?room={two}", wait_until="domcontentloaded")
+            pa.wait_for_selector("#viewJoin:not(.hidden)")
+            check("2~5명이면 바로 시작" in pa.inner_text("#viewJoin"), "입장 카피: 2~5명이면 바로 시작")
+            check(pa.is_visible("#btnInvite") and pa.get_attribute("#btnInvite", "aria-label") == "초대 링크 복사", "헤더에 🔗 초대 링크 복사 버튼 표시")
+            pa.fill("#nameInput", "유재석")
+            pa.click("#btnJoin")
+            pa.wait_for_selector("#viewLobby:not(.hidden)")
+            wait_text(pa, "#seats", "유재석")
+            check(pa.inner_text("#lobbySub").strip() == "READY 0/1명 · 1/5자리", "1명 대기실: READY 0/1명 · 1/5자리", pa.inner_text("#lobbySub"))
+            check(pa.locator("#btnStart.hidden").count() == 1, "1명일 때는 🚀 게임 시작 버튼 숨김")
+            check("최소 2명부터 시작" in pa.inner_text("#lobbyHint"), "1명 대기실 힌트: 최소 2명부터 시작 안내", pa.inner_text("#lobbyHint"))
+            check(pa.is_visible("#btnCopy2") and "🔗 초대 링크 복사" in pa.inner_text("#btnCopy2"), "대기실에 '🔗 초대 링크 복사' 버튼 표시")
+
+            # 두 번째 플레이어 입장(API) → 2명이면 🚀 게임 시작 (N명) 버튼 등장
+            r = api(two, "c2", "join", name="노홍철")
+            check(r.get("ok") and r["room"]["players"][-1]["name"] == "노홍철", "노홍철 입장(API)")
+            pa.wait_for_function("() => !document.getElementById('btnStart').classList.contains('hidden')", timeout=5000)
+            check(pa.inner_text("#btnStart").strip() == "🚀 게임 시작 (2명)" and pa.is_enabled("#btnStart"), "2명 입장 → '🚀 게임 시작 (2명)' 버튼 활성", pa.inner_text("#btnStart"))
+            check(pa.inner_text("#lobbySub").strip() == "READY 0/2명 · 2/5자리", "2명 대기실: READY 0/2명 · 2/5자리", pa.inner_text("#lobbySub"))
+            check("🚀 게임 시작 (2명)" in pa.inner_text("#lobbyHint"), "2명 대기실 힌트: 모두 READY 또는 🚀 게임 시작 안내", pa.inner_text("#lobbyHint"))
+            pa.screenshot(path=str(SHOTS / "19_lobby_2players.png"))
+
+            # 초대 링크 복사 (대기실 버튼 · 헤더 버튼) → ?room=e2e_two 링크가 클립보드에 복사됨
+            pa.click("#btnCopy2")
+            pa.wait_for_function("() => !document.getElementById('toast').classList.contains('hidden') && document.getElementById('toast').textContent.includes('초대 링크')", timeout=3000)
+            copied = pa.evaluate("navigator.clipboard.readText()")
+            check(copied == f"{BASE}/?room={two}", "대기실 '🔗 초대 링크 복사' → 현재 방 초대 링크 클립보드 복사", copied)
+            pa.wait_for_timeout(150)
+            pa.click("#btnInvite")
+            pa.wait_for_timeout(150)
+            copied2 = pa.evaluate("navigator.clipboard.readText()")
+            check(copied2 == f"{BASE}/?room={two}", "헤더 '🔗 초대' 버튼으로도 같은 초대 링크 복사", copied2)
+
+            # 🚀 게임 시작 (2명) 클릭 → READY 없이도 2명 게임 시작 + 튜토리얼 카드 1/5
+            pa.click("#btnStart")
+            pa.wait_for_selector("#tutorialModal:not(.hidden)", timeout=6000)
+            check(pa.locator("#tutorialModal .tut-slide.active").get_attribute("data-step") == "1" and pa.inner_text("#tutCount").replace(" ", "") == "1/5",
+                  "2명 게임 시작 → 튜토리얼 카드 1/5 자동 표시")
+            pa.click("#tutSkip")
+            pa.wait_for_selector("#viewGame:not(.hidden)")
+            pa.wait_for_function("() => document.querySelectorAll('#cards .pcard').length === 2", timeout=6000)
+            check(pa.inner_text("#myTokens").strip() == "500,000" and "500,000" in pa.text_content('#cards .pcard[data-seat="1"]'),
+                  "2명 게임 시작: 두 플레이어 500,000원 지급", pa.inner_text("#myTokens"))
+            check("바로 시작! 2명 게임 시작" in pa.inner_text("#feed"), "피드에 '🚀 유재석 님이 바로 시작! 2명 게임 시작' 로그", pa.inner_text("#feed"))
+
+            # 2명 게임에서도 스핀·판정이 정상 동작 (1·2번 풀이 2명 이름 글자)
+            ok1, ok2 = spin_pick(pa, "유", "재", [0.5, 0.2])  # 자신의 앞 2글자 → 3번 슬롯 미스 💎
+            check(ok1 and ok2, "2명 게임: 타이밍으로 「유」「재」 STOP 선택")
+            pa.wait_for_function("() => document.getElementById('resultBanner').textContent.includes('무득')", timeout=8000)
+            check(pa.inner_text("#myTokens").strip() == "495,000" and pa.inner_text("#sym1").strip() == "유" and pa.inner_text("#sym2").strip() == "재",
+                  "2명 게임: 스핀 -5,000원(500,000→495,000) · 3번 랜덤 미스 판정", pa.inner_text("#myTokens"))
+
+            # 게임 중 초대 링크(?room=...)로 3번째 플레이어 합류
+            ctxb = new_mobile_ctx()
+            pb = ctxb.new_page()
+            pb.on("console", lambda m: errors.append("console: " + m.text) if m.type == "error" else None)
+            pb.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
+            pb.goto(f"{BASE}/?room={two}", wait_until="domcontentloaded")
+            pb.wait_for_selector("#viewJoin:not(.hidden)")
+            pb.wait_for_timeout(500)
+            check("🎮 현재 2명 게임 진행 중! 닉네임 입력하면 바로 합류해요" in pb.inner_text("#joinStatus"),
+                  "게임 중 ?room= 초대 링크: 합류 안내 문구 표시", pb.inner_text("#joinStatus"))
+            check(pb.locator("#tutorialModal.hidden").count() == 1, "게임 중 합류 화면에서는 튜토리얼이 가리지 않음")
+            check(pb.is_disabled("#btnJoin"), "닉네임 입력 전에는 합류 버튼 비활성")
+            pb.fill("#nameInput", "강하늘")
+            check(pb.is_enabled("#btnJoin") and "합류" in pb.inner_text("#btnJoin"), "3글자 닉네임 입력 → '🎮 지금 바로 합류하기' 버튼 활성", pb.inner_text("#btnJoin"))
+            pb.screenshot(path=str(SHOTS / "20_midgame_join_card.png"))
+            pb.click("#btnJoin")
+            pb.wait_for_selector("#viewGame:not(.hidden)", timeout=6000)
+            pb.wait_for_function("() => document.querySelectorAll('#cards .pcard').length === 3", timeout=6000)
+            check(pb.locator("#tutorialModal.hidden").count() == 1, "게임 중 합류 → 튜토리얼 없이 바로 라이브 게임 진입")
+            check(pb.inner_text("#myTokens").strip() == "500,000", "게임 중 합류자 시드머니 500,000원 지급", pb.inner_text("#myTokens"))
+            check("강하늘" in pb.text_content("#cards") and "PLAYING" in pb.text_content('#cards .pcard[data-seat="2"]'), "합류자 카드 PLAYING · 500,000원")
+            pb.wait_for_function("() => document.getElementById('feed').textContent.includes('🎉 강하늘 님이 게임에 합류했어요!')", timeout=5000)
+            check(True, "라이브 피드에 '🎉 강하늘 님이 게임에 합류했어요!'")
+            pb.wait_for_timeout(320)
+            pb.screenshot(path=str(SHOTS / "21_midgame_joined.png"))
+            # 기존 플레이어 화면에도 3명 반영
+            pa.wait_for_function("() => document.querySelectorAll('#cards .pcard').length === 3", timeout=6000)
+            check("강하늘" in pa.text_content("#cards") and "🎉 강하늘 님이 게임에 합류했어요!" in pa.inner_text("#feed"), "기존 플레이어 화면에도 합류자·피드 실시간 반영")
+
+            # 합류자 스핀: -5,000원 · 1번 릴 글자 풀에 합류자 이름('강') 포함 · 타이밍 선택으로 '강·하' 고정
+            pb.click("#btnAction")
+            pb.wait_for_function("() => document.getElementById('btnAction').dataset.mode === 'stop1'", timeout=5000)
+            pb.wait_for_function("() => document.getElementById('myTokens').textContent.trim() === '495,000'", timeout=5000)
+            check(True, "합류자 SPIN → -5,000원 (500,000→495,000)")
+            pb.wait_for_function("() => document.getElementById('strip1').textContent.includes('강')", timeout=3000)
+            check("강" in pb.text_content("#strip1"), "합류자 이름 첫 글자 '강'이 1번 릴 글자 풀에 포함")
+            picked1 = click_action_when_center(pb, 1, "강")
+            check(picked1, "합류자 이름 첫 글자 '강'을 타이밍으로 STOP 1")
+            wait_action_mode(pb, "stop2", True)
+            check(pb.inner_text("#sym1").strip() == "강", "1번 릴 '강' 고정", pb.inner_text("#sym1"))
+            picked2 = click_action_when_center(pb, 2, "하")
+            check(picked2, "합류자 이름 둘째 글자 '하'를 타이밍으로 STOP 2")
+            wait_action_mode(pb, "wait3", False)
+            check(pb.inner_text("#sym2").strip() == "하", "2번 릴 '하' 고정", pb.inner_text("#sym2"))
+            pb.wait_for_function("() => document.getElementById('btnAction').dataset.mode === 'spin' && !document.getElementById('btnAction').disabled", timeout=12000)
+            check(pb.inner_text("#sym1").strip() == "강" and pb.inner_text("#sym2").strip() == "하", "합류자 이름 글자로 스핀 완료")
+
+            # 2명 자동 시작(둘 다 READY) + 0원 게임 오버 → 최후 생존 우승 (API 흐름)
+            twoapi = "e2e_twoapi"
+            api(twoapi, "a1", "join", name="김철수")
+            api(twoapi, "a2", "join", name="이영희")
+            r = api(twoapi, "a1", "ready", ready=True)
+            check(r["room"]["phase"] == "lobby", "2명 중 1명만 READY → 아직 대기실")
+            r = api(twoapi, "a2", "ready", ready=True)
+            check(r["room"]["phase"] == "playing" and (r.get("result") or {}).get("playerCount") == 2 and r["room"]["players"][0]["tokens"] == 500000
+                  and r["room"]["log"][0]["text"] == "🎉 2명 모두 READY! 게임 시작 — 각자 500,000원 지급!",
+                  "2명 모두 READY → 자동 게임 시작 (2명 · 500,000원)", r["room"]["log"][0])
+            t_patch(twoapi, {"0": {"tokens": 5000}})
+            api(twoapi, "a1", "spin")
+            api(twoapi, "a1", "stop1", char="김")
+            api(twoapi, "a1", "stop2", char="철")
+            time.sleep(0.36)
+            t_queue([0.5, 0.2])
+            r = api(twoapi, "a1", "stop3")
+            check(r["you"]["status"] == "gameover" and r["room"]["phase"] == "ended" and r["room"]["winner"] == "이영희" and r["room"]["voucher"] is None,
+                  "2명 게임: 0원 게임 오버 → 마지막 생존자 이영희 우승", {"phase": r["room"]["phase"], "winner": r["room"]["winner"]})
+            try:
+                urllib.request.urlopen(urllib.request.Request(BASE + "/api/game", data=json.dumps({"room": twoapi, "clientId": "a3", "action": "join", "name": "늦은자"}).encode("utf-8"), headers={"Content-Type": "application/json"}, method="POST"), timeout=10)
+                late_status, late_body = 200, {}
+            except urllib.error.HTTPError as e:
+                late_status, late_body = e.code, json.loads(e.read().decode("utf-8"))
+            check(late_status == 409 and late_body.get("error") == "game_ended", "종료된 방 입장 → 409 game_ended", late_body)
+            ctxa.close()
+            ctxb.close()
 
             # ======================================================= C. 1인 봇 테스트
             print("■ C. 1인 봇 채우기 (🧪 테스트용 봇 채우기) — 혼자서 전체 흐름")
@@ -1313,13 +1458,13 @@ def main():
             seats_txt = p3.text_content("#seats")
             check(all(n in seats_txt for n in ["김철수", "이영희", "박민수", "최지우"]), "봇 4명: 김철수·이영희·박민수·최지우", seats_txt)
             check(seats_txt.count("🤖 봇 · READY") == 4, "봇 4명 자동 READY 표시")
-            check(p3.inner_text("#lobbySub").strip() == "READY 4/5", "봇 4명 자동 READY → READY 4/5 (내가 누르면 시작)")
+            check(p3.inner_text("#lobbySub").strip() == "READY 4/5명 · 5/5자리", "봇 4명 자동 READY → READY 4/5명 (내가 누르면 시작)")
             check(not p3.is_visible("#btnFillBots"), "5명 채워지면 봇 버튼 숨김")
             p3.screenshot(path=str(SHOTS / "09_lobby_with_bots.png"))
 
             p3.click("#btnReady")
             p3.wait_for_selector("#tutorialModal:not(.hidden)", timeout=6000)
-            check("🎡 은진랜드 게임 방법" in p3.inner_text("#tutorialModal"), "봇과 함께 시작 → 인터랙티브 튜토리얼 자동 표시")
+            check("은진랜드 게임 방법" in p3.inner_text("#tutorialModal"), "봇과 함께 시작 → 5장 카드 튜토리얼 자동 표시")
             p3.click("#tutSkip")
             p3.wait_for_selector("#viewGame:not(.hidden)")
             p3.wait_for_function("() => document.querySelectorAll('#cards .pcard').length === 5")
@@ -1362,7 +1507,7 @@ def main():
             droom = "e2e_desk"
             for cid, name in [("c1", "김철수"), ("c2", "이영희"), ("c3", "박민수"), ("c4", "최지우"), ("c5", "한지민")]:
                 api(droom, cid, "join", name=name)
-                r = api(droom, cid, "ready", ready=True)
+            r = api(droom, "c1", "start")
             check(r["room"]["phase"] == "playing", "데스크톱 확인용 방 시작")
             ctxd = browser.new_context(viewport={"width": 1280, "height": 900}, locale="ko-KR")
             ctxd.add_init_script("localStorage.setItem('tigerSlotClientId','c1'); localStorage.setItem('tigerSlotName','김철수');")
@@ -1422,7 +1567,7 @@ def main():
             groom = "e2e_goal"
             for cid, name in [("c1", "김철수"), ("c2", "이영희"), ("c3", "박민수"), ("c4", "최지우"), ("c5", "한지민")]:
                 api(groom, cid, "join", name=name)
-                r = api(groom, cid, "ready", ready=True)
+            r = api(groom, "c1", "start")
             check(r["room"]["phase"] == "playing", "10,000,000원 확인용 방 시작")
             t_patch(groom, {"1": {"tokens": 10000000}})
             r = api(groom, "c5", "leave")
@@ -1485,7 +1630,7 @@ def main():
             oroom = "e2e_opt"
             for cid, name in [("c1", "김철수"), ("c2", "이영희"), ("c3", "박민수"), ("c4", "최지우"), ("c5", "한지민")]:
                 api(oroom, cid, "join", name=name)
-                r = api(oroom, cid, "ready", ready=True)
+            r = api(oroom, "c1", "start")
             check(r["room"]["phase"] == "playing", "0ms 반응 확인용 방 시작")
 
             ctxo = new_mobile_ctx()
@@ -1623,7 +1768,7 @@ def main():
             proom = "e2e_decel"
             for cid, name in [("c1", "김철수"), ("c2", "이영희"), ("c3", "박민수"), ("c4", "최지우"), ("c5", "한지민")]:
                 api(proom, cid, "join", name=name)
-                r = api(proom, cid, "ready", ready=True)
+            r = api(proom, "c1", "start")
             check(r["room"]["phase"] == "playing", "감속 정지 확인용 방 시작")
             ctxp = new_mobile_ctx()
             ctxp.add_init_script("localStorage.setItem('tigerSlotClientId','c1'); localStorage.setItem('tigerSlotName','김철수');")
@@ -1744,8 +1889,8 @@ def main():
             check(icon_srcs == ["/icons/icon-192.png", "/icons/icon-512.png", "/icons/icon-maskable-512.png"],
                   "매니페스트 아이콘 경로: 마스코트 아이콘 192/512/maskable", icon_srcs)
             sw_txt = urllib.request.urlopen(BASE + "/sw.js", timeout=5).read().decode("utf-8")
-            check("const VERSION = 'v15'" in sw_txt and "eunjinland-' + VERSION" in sw_txt and "은진랜드" in sw_txt,
-                  "서비스워커 캐시 버전 v15 · 은진랜드")
+            check("const VERSION = 'v16'" in sw_txt and "eunjinland-' + VERSION" in sw_txt and "은진랜드" in sw_txt,
+                  "서비스워커 캐시 버전 v16 · 은진랜드")
             mascot_resp = urllib.request.urlopen(BASE + "/assets/eunjin-mascot.png", timeout=5)
             mascot_bytes = mascot_resp.read()
             check(mascot_resp.status == 200 and mascot_bytes[:8] == b"\x89PNG\r\n\x1a\n" and len(mascot_bytes) > 20000,
@@ -1760,12 +1905,21 @@ def main():
                   "배포본 index.html: 제목·브랜드 은진랜드 · 옛 TIGER SLOT 문구 제거")
             check("const START_TOKENS = 500000, SPIN_COST = 5000, STEAL_AMOUNT = 200000, JACKPOT_AMOUNT = 2000000, WIN_TOKENS = 10000000" in html_txt,
                   "배포본 index.html: 원화 경제 상수 (500,000 / 5,000 / 200,000 / 2,000,000 / 10,000,000)")
-            check("EUNJIN-" in html_txt and "voucherHtml" in html_txt and "🎡 은진랜드 우승 교환권" in html_txt and "📋 교환권 복사" in html_txt,
-                  "배포본 index.html: 우승 교환권 티켓(voucherHtml · EUNJIN- · 📋 교환권 복사) 코드 포함")
-            check("tutShowStep" in html_txt and "btnTutSpin" in html_txt and "btnTutJackpot" in html_txt and "btnTutSteal" in html_txt and "🚀 게임 시작하기" in html_txt,
-                  "배포본 index.html: 인터랙티브 4단계 튜토리얼(미니 스핀·잭팟/뺏기 시뮬·교환권 미리보기) 코드 포함")
-            check(html_txt.count("/assets/eunjin-mascot.png") >= 4 and "brand-mascot" in html_txt and "lobby-hero" in html_txt and "tut-guide" in html_txt and "voucher-emblem" in html_txt,
-                  "배포본 index.html: 마스코트 이미지 4곳(헤더·입장/대기실·튜토리얼 가이드·교환권 엠블럼) 탑재")
+            check("EUNJIN-" in (ROOT / "api" / "game.js").read_text(encoding="utf-8") and "voucherHtml" in html_txt and "🎡 은진랜드 우승 교환권" in html_txt and "📋 교환권 복사" in html_txt and "v.code" in html_txt,
+                  "배포본: 우승 교환권 티켓(voucherHtml · v.code · 🎡 은진랜드 우승 교환권 · 📋 교환권 복사) + 서버 EUNJIN- 코드 포함")
+            check("tutGo" in html_txt and "tutTrack" in html_txt and "tutSwipeBy" in html_txt and "data-step=\"5\"" in html_txt and "🚀 게임 시작하기" in html_txt
+                  and "시드머니" in html_txt and "타이밍 스탑" in html_txt and "+2,000,000원" in html_txt and "남의 이름" in html_txt and "탈취" in html_txt and "우승 교환권" in html_txt
+                  and "tutShowStep" not in html_txt and "btnTutSpin" not in html_txt,
+                  "배포본 index.html: 5장 카드 플리퍼 튜토리얼(스와이프·다음/이전·5가지 핵심 규칙·🚀 게임 시작하기) 코드 포함")
+            check("MIN_PLAYERS = 2" in html_txt and "btnStart" in html_txt and "🚀 게임 시작 (" in html_txt and "btnInvite" in html_txt and "🔗 초대 링크 복사" in html_txt,
+                  "배포본 index.html: 2명 시작(🚀 게임 시작 버튼)·초대 링크 복사 버튼 코드 포함")
+            game_js_static = (ROOT / "api" / "game.js").read_text(encoding="utf-8")
+            check("midGame" in html_txt and "지금 바로 합류하기" in html_txt and "게임 진행 중! 닉네임 입력하면 바로 합류해요" in html_txt,
+                  "배포본 index.html: 게임 중 초대 합류(join card · 바로 합류) 코드 포함")
+            check("MIN_PLAYERS = 2" in game_js_static and "actStart" in game_js_static and "midGame: true" in game_js_static,
+                  "배포본 api/game.js: MIN_PLAYERS=2 · start 액션 · 게임 중 합류(midGame) 코드 포함")
+            check(html_txt.count("/assets/eunjin-mascot.png") >= 4 and "brand-mascot" in html_txt and "lobby-hero" in html_txt and "tut-top" in html_txt and "voucher-emblem" in html_txt,
+                  "배포본 index.html: 마스코트 이미지 4곳(헤더·입장/대기실·튜토리얼 상단·교환권 엠블럼) 탑재")
             check("requestAnimationFrame(drumFrame)" in html_txt and "translate3d(0, " in html_txt, "배포본 index.html에 rAF 연속 드럼 스트립 코드 포함")
             check("REEL1_STEP_MS = 400, REEL2_STEP_MS = 320, REEL3_STEP_MS = 85" in html_txt, "배포본 index.html 속도 상수 400/320/85")
             check("REEL3_SETTLE_MS = 600" in html_txt and "REEL3_SETTLE_SUSPENSE_MS = 900" in html_txt and "REEL3_SETTLE_PLAIN_MS = 600" in html_txt,
