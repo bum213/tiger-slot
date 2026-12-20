@@ -1047,7 +1047,7 @@ def main():
             man = http_json("/manifest.webmanifest")
             check(man.get("name", "").startswith("🐯 TIGER SLOT") and len(man.get("icons", [])) == 3, "매니페스트 이름·아이콘 3종")
             sw_txt = urllib.request.urlopen(BASE + "/sw.js", timeout=5).read().decode("utf-8")
-            check("const VERSION = 'v9'" in sw_txt and "tiger-slot-' + VERSION" in sw_txt, "서비스워커 캐시 버전 v9")
+            check("const VERSION = 'v10'" in sw_txt and "tiger-slot-' + VERSION" in sw_txt, "서비스워커 캐시 버전 v10")
             html_txt = urllib.request.urlopen(BASE + "/", timeout=5).read().decode("utf-8")
             check("requestAnimationFrame(drumFrame)" in html_txt and "translate3d(0, " in html_txt, "배포본 index.html에 rAF 연속 드럼 스트립 코드 포함")
             check("REEL1_STEP_MS = 580, REEL2_STEP_MS = 400, REEL3_STEP_MS = 85" in html_txt, "배포본 index.html 속도 상수 580/400/85")

@@ -472,7 +472,9 @@
       background: linear-gradient(180deg, #070B16 0%, #16203A 16%, #2A3860 44%, #303E68 52%, #222E51 74%, #131C34 88%, #060A14 100%);
       border: 1px solid rgba(255, 255, 255, .10);
       box-shadow: 0 4px 12px rgba(0, 0, 0, .6);
-      transition: border-color .18s ease, box-shadow .18s ease;
+      /* box-shadow/보더 transition 이 rAF transform 프레임과 겹쳐 다시 그려지지 않도록 제거,
+         내부 페인트를 릴 박스에 격리해 스트립 이동이 바깥 레이아웃·페인트를 건드리지 않게 합니다. */
+      contain: layout style paint;
     }
     /* 원통형 드럼 음영 (위·아래 강한 곡률 그림자) */
     .reel::before {
@@ -490,11 +492,19 @@
     .reel.stopped .reel-symbol { color: #EDFDFF; text-shadow: 0 0 20px rgba(0, 229, 255, .65), 0 2px 0 rgba(0, 0, 0, .65); }
     .reel.locked {
       border-color: rgba(160, 107, 255, .65);
-      animation: energyPulse 1.3s ease-in-out infinite;
+      box-shadow: 0 0 0 1px rgba(160, 107, 255, .30), 0 0 20px rgba(139, 92, 255, .30), 0 4px 12px rgba(0, 0, 0, .6);
+    }
+    /* 3번 릴 펄스: box-shadow·border-color 를 매 프레임 다시 칠하던 energyPulse 대신
+       합성 전용 opacity 펄스(::after 내부 글로우)로 바꿔 메인 스레드 페인트를 없앱니다. */
+    .reel.locked::after {
+      content: ""; position: absolute; inset: 0; z-index: 5; pointer-events: none; border-radius: inherit;
+      box-shadow: inset 0 0 0 1px rgba(255, 92, 119, .62), inset 0 0 24px rgba(160, 107, 255, .30);
+      opacity: .3; animation: lockedPulse 1.3s ease-in-out infinite alternate; will-change: opacity;
     }
     .reel.locked .reel-symbol { color: #E4DAFF; text-shadow: 0 0 20px rgba(160, 107, 255, .8), 0 2px 0 rgba(0, 0, 0, .65); }
-    .reel.spinning.locked { animation-duration: .55s; }
-    .reel.stopped.locked { border-color: rgba(170, 122, 255, .75); box-shadow: 0 0 0 1px rgba(160, 107, 255, .32), 0 0 24px rgba(139, 92, 255, .32), inset 0 0 26px rgba(139, 92, 255, .14); animation: none; }
+    .reel.spinning.locked::after { animation-duration: .55s; }
+    .reel.stopped.locked { border-color: rgba(170, 122, 255, .75); box-shadow: 0 0 0 1px rgba(160, 107, 255, .32), 0 0 24px rgba(139, 92, 255, .32), inset 0 0 26px rgba(139, 92, 255, .14); }
+    .reel.stopped.locked::after { animation: none; opacity: 0; }
 
     .reel-symbol {
       position: absolute; inset: 0; z-index: 3; display: flex; align-items: center; justify-content: center;
@@ -520,14 +530,13 @@
       display: none; position: absolute; left: 0; right: 0; top: 50%; margin-top: calc(var(--reel-pitch) / -2);
       flex-direction: column; will-change: transform; z-index: 2;
       backface-visibility: hidden; -webkit-backface-visibility: hidden;
+      contain: layout style paint;
     }
     .reel.spinning .reel-strip, .reel.settling .reel-strip { display: flex; }
-    /* 1번 릴(글자당 580ms): 느리고 또렷하게 — 모션 블러 없음 */
-    .reel.spinning.stepping .reel-strip { filter: none; }
-    /* 2번 릴(글자당 400ms): 살짝 더 빠르게 — 옅은 세로 블러 */
-    #reel2.spinning .reel-strip { filter: blur(.35px) brightness(1.05); }
-    /* 3번 릴(글자당 85ms): 멈출 수 없는 고속 랜덤 — 빠른 스트릭 블러 */
-    .reel.spinning.fast .reel-strip { filter: blur(1.35px) brightness(1.1); }
+    /* 회전 중 매 프레임 filter: blur() 를 다시 래스터라이즈하면 모바일에서 프레임이 떨어지므로
+       블러 필터를 제거하고, 빠른 릴은 글자 색만 정적으로 살짝 밝게 둡니다(합성·페인트 비용 없음). */
+    #reel2.spinning .reel-strip .sym { color: #F0F5FF; }
+    .reel.spinning.fast .reel-strip .sym { color: #FFFFFF; }
     /* 정지 스냅: 오버슈트 후 안착하는 동안 드럼 스트립을 유지하고 기존 심볼은 숨김 */
     .reel.settling .reel-symbol { opacity: 0; }
     .reel.settling .reel-peek { opacity: 0; }
@@ -543,7 +552,7 @@
     .reel-overlay {
       position: absolute; inset: 8px; border-radius: 14px; display: flex; flex-direction: column; gap: 4px;
       align-items: center; justify-content: center; text-align: center; z-index: 12;
-      background: rgba(5, 8, 16, .88); backdrop-filter: blur(5px); -webkit-backdrop-filter: blur(5px);
+      background: rgba(5, 8, 16, .94);
       font-family: var(--font-arcade); font-weight: 700; font-size: 24px; letter-spacing: .02em; color: #fff;
     }
     .reel-overlay small { font-family: var(--font-ui); font-size: 11.5px; color: var(--text-2); font-weight: 600; letter-spacing: -0.01em; }
@@ -953,10 +962,7 @@
 
     /* ============================================================ keyframes */
     @keyframes symPop { 0% { transform: scale(1.42) translateY(-14px) translateY(-2%); opacity: .15; filter: brightness(2.2); } 55% { transform: scale(.95) translateY(-2%); opacity: 1; filter: brightness(1.4); } 100% { transform: scale(1) translateY(-2%); filter: brightness(1); } }
-    @keyframes energyPulse {
-      0%, 100% { border-color: rgba(160, 107, 255, .65); box-shadow: 0 0 0 1px rgba(160, 107, 255, .3), 0 0 18px rgba(139, 92, 255, .28), inset 0 0 24px rgba(139, 92, 255, .16), 0 4px 12px rgba(0, 0, 0, .6); }
-      50% { border-color: rgba(255, 92, 119, .82); box-shadow: 0 0 0 1px rgba(255, 46, 84, .4), 0 0 26px rgba(255, 46, 84, .36), inset 0 0 26px rgba(160, 107, 255, .26), 0 4px 12px rgba(0, 0, 0, .6); }
-    }
+    @keyframes lockedPulse { from { opacity: .28; } to { opacity: 1; } }
     @keyframes bulbChase { 0%, 100% { opacity: .28; } 50% { opacity: 1; } }
     @keyframes hypePulse {
       0%, 100% { box-shadow: 0 0 0 0 rgba(255, 46, 84, 0), inset 0 0 18px rgba(255, 46, 84, .12); }
@@ -1662,8 +1668,44 @@
         src.connect(f); f.connect(g); g.connect(master);
         src.start(t0); src.stop(t0 + dur + 0.03);
       }
+      /* 틱 사운드: 85ms 마다 Oscillator+Gain 노드·자동화를 새로 만들던 것을,
+         한 번 합성해 둔 18ms AudioBuffer 를 재생하는 방식(노드 1개)으로 바꿔
+         모바일 오디오 스레드·GC 부담을 줄입니다. 원래 tone(1250, 0.018, square, 0.018)과 같은 엔벨로프. */
+      let tickBuf = null;
+      function ensureTickBuf(a) {
+        if (tickBuf) return tickBuf;
+        try {
+          const sr = a.sampleRate || 44100;
+          const dur = 0.018;
+          const len = Math.max(1, Math.round(sr * dur));
+          const buf = a.createBuffer(1, len, sr);
+          const d = buf.getChannelData(0);
+          const vol = 0.018;
+          for (let i = 0; i < len; i++) {
+            const t = i / sr;
+            const env = t < 0.008
+              ? 0.0001 * Math.pow(vol / 0.0001, t / 0.008)
+              : vol * Math.pow(0.0001 / vol, (t - 0.008) / (dur - 0.008));
+            d[i] = (Math.sin(2 * Math.PI * 1250 * t) >= 0 ? 1 : -1) * env;
+          }
+          tickBuf = buf;
+        } catch (e) { tickBuf = null; }
+        return tickBuf;
+      }
+      function tickNow() {
+        if (!on || !unlocked) return;
+        const a = ctx(); if (!a || !master) return;
+        const buf = ensureTickBuf(a);
+        if (!buf) return;
+        try {
+          const src = a.createBufferSource();
+          src.buffer = buf;
+          src.connect(master);
+          src.start();
+        } catch (e) { /* ignore */ }
+      }
       const sfx = {
-        tick() { tone(1250, 0.018, { type: 'square', gain: 0.018 }); },
+        tick() { tickNow(); },
         spinClick() {
           tone(190, 0.06, { type: 'square', gain: 0.085, to: 82 });
           tone(1320, 0.02, { type: 'triangle', gain: 0.045, delay: 0.01 });
@@ -1971,6 +2013,12 @@
       leverTimer: null,
       drumRaf: null,
       drumLastT: 0,
+      leverRaf: null,
+      cardsHtml: '',
+      feedHtml: '',
+      overlayKey: '',
+      bannerKey: '',
+      myTokensText: '',
       flashTimer: null,
       jackpotTimer: null,
       jackpotCountRaf: null,
@@ -2622,10 +2670,20 @@
     }
     function mod(a, n) { return ((a % n) + n) % n; }
     function drumNow() { return (window.performance && window.performance.now) ? window.performance.now() : Date.now(); }
+    /* 글자 셀 높이(--reel-pitch)는 미디어쿼리로만 바뀌므로 매 스핀 getComputedStyle 로
+       스타일 재계산을 강제하지 않고 한 번만 읽어 캐시합니다(리사이즈·회전 시 무효화). */
+    let reelPitchCache = null;
+    function invalidateReelPitch() { reelPitchCache = null; }
     function reelPitch(k) {
-      const reel = $('reel' + k);
-      const v = reel ? parseFloat(getComputedStyle(reel).getPropertyValue('--reel-pitch')) : NaN;
-      return (v && v > 0) ? v : 56;
+      if (reelPitchCache != null) return reelPitchCache;
+      let v = NaN;
+      try { v = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--reel-pitch')); } catch (e) { v = NaN; }
+      if (!(v > 0)) {
+        const reel = $('reel' + (k || 1));
+        v = reel ? parseFloat(getComputedStyle(reel).getPropertyValue('--reel-pitch')) : NaN;
+      }
+      reelPitchCache = (v && v > 0) ? v : 56;
+      return reelPitchCache;
     }
     /** 스트립 세로 이동값(px): s가 커지면 드럼이 위→아래로 굴러갑니다. */
     function drumTranslate(st, s) { return s - 2 * st.n * st.pitch; }
@@ -2656,14 +2714,16 @@
       S.drumLastT = drumNow();
       S.drumRaf = requestAnimationFrame(drumFrame);
     }
-    /** 단일 rAF 루프: 회전 중인 모든 릴의 연속 스트립 이동과 정지 스냅을 매 프레임 갱신합니다. */
+    /** 단일 rAF 루프: 회전 중인 모든 릴의 연속 스트립 이동과 정지 스냅을 매 프레임 갱신합니다.
+     *  한 패스로 처리하고, 레이아웃 읽기·강제 리플로우 없이 transform 쓰기만 합니다. */
     function drumFrame(now) {
       S.drumRaf = null;
       const dt = Math.max(0, Math.min(0.1, (now - S.drumLastT) / 1000));
       S.drumLastT = now;
-      Object.keys(S.reelAnim).forEach(function (k) {
+      let more = false;
+      for (const k in S.reelAnim) {
         const st = S.reelAnim[k];
-        if (!st) return;
+        if (!st) continue;
         if (st.mode === 'spin') {
           let s = st.s + st.speed * dt;
           if (s >= st.cycleH) s -= st.cycleH * Math.floor(s / st.cycleH);
@@ -2675,6 +2735,7 @@
             st.cur = cur;
             if (st.reelEl) st.reelEl.dataset.center = cur;
           }
+          more = true;
         } else if (st.mode === 'settle') {
           const stl = st.settle;
           const u = Math.max(0, Math.min(1, (now - stl.t0) / REEL_SETTLE_MS));
@@ -2697,19 +2758,23 @@
             }
             if (symEl) {
               symEl.textContent = st.target;
-              symEl.classList.remove('pop');
-              void symEl.offsetWidth;
-              symEl.classList.add('pop');
+              schedulePop(symEl);
             }
+          } else {
+            more = true;
           }
         }
-      });
-      let more = false;
-      Object.keys(S.reelAnim).forEach(function (k) {
-        const st = S.reelAnim[k];
-        if (st && (st.mode === 'spin' || st.mode === 'settle')) more = true;
-      });
+      }
       if (more) S.drumRaf = requestAnimationFrame(drumFrame);
+    }
+    /** pop 애니메이션 재시작: void offsetWidth 로 동기 리플로우를 강제하지 않고 다음 프레임에 클래스를 붙입니다. */
+    function schedulePop(el) {
+      if (el._popRaf != null) cancelAnimationFrame(el._popRaf);
+      el.classList.remove('pop');
+      el._popRaf = requestAnimationFrame(function () {
+        el._popRaf = null;
+        el.classList.add('pop');
+      });
     }
     function startReelSpin(k, room) {
       stopReelSpin(k);
@@ -2723,7 +2788,12 @@
       reel.dataset.stepMs = String(stepMs);
       reel.dataset.drum = 'raf';
       reel.dataset.pitch = String(pitch);
-      strip.innerHTML = reelStripHtml(arr);
+      // 같은 글자 구성이면 이전 스트립 DOM 을 그대로 재사용해 스핀 시작 시 innerHTML 파싱·레이아웃을 줄입니다.
+      const arrKey = arr.join('\u0001');
+      if (strip._arrKey !== arrKey) {
+        strip.innerHTML = reelStripHtml(arr);
+        strip._arrKey = arrKey;
+      }
       const st = {
         k: k, arr: arr, n: n, pitch: pitch, cycleH: cycleH, stepMs: stepMs,
         speed: pitch * 1000 / stepMs, // px/sec = 글자당 stepMs
@@ -2793,9 +2863,7 @@
       stopReelSpin(k);
       if (mode === 'stopped') {
         symEl.textContent = symbol;
-        symEl.classList.remove('pop');
-        void symEl.offsetWidth;
-        symEl.classList.add('pop');
+        schedulePop(symEl);
         reel.dataset.center = symbol;
         // 3D 드럼의 위·아래 옆면에 이전/다음 글자를 살짝 보여 줍니다.
         let idx = arr.indexOf(symbol);
@@ -2842,7 +2910,7 @@
       const stealFxActive = !!(S.stealFx && (nowMs() - S.stealFx.at) < 1500);
       const stolenActive = !!(S.stolenUntil && nowMs() < S.stolenUntil);
       const sorted = room.players.slice().sort(function (a, b) { return (b.tokens - a.tokens) || (a.seat - b.seat); });
-      $('cards').innerHTML = sorted.map(function (p, i) {
+      const cardsHtml = sorted.map(function (p, i) {
         const medal = ['🥇', '🥈', '🥉'][i] || String(i + 1);
         const isMe = p.seat === you.seat;
         let badge;
@@ -2869,6 +2937,11 @@
           '<div class="p-right">' + deltaHtml + '<div class="p-tokens">' + fmt(p.tokens) + '<span>🐯</span></div></div>' +
           '</div>';
       }).join('');
+      // 내용이 그대로면 innerHTML 을 다시 쓰지 않아 회전 중 폴링·렌더에서도 카드 DOM 재생성·리플로우가 없습니다.
+      if (S.cardsHtml !== cardsHtml) {
+        S.cardsHtml = cardsHtml;
+        $('cards').innerHTML = cardsHtml;
+      }
 
       // ---- reels
       if (!spin) { S.reelUi = {}; }
@@ -2885,25 +2958,36 @@
 
       // ---- overlay (내 상태)
       const ov = $('reelOverlay');
+      let ovClass, ovHtml;
       if (you.status === 'gameover') {
-        ov.className = 'reel-overlay over';
-        ov.innerHTML = '💀 GAME OVER<small>토큰 0개 — 다음 게임에서 다시!</small>';
+        ovClass = 'reel-overlay over';
+        ovHtml = '💀 GAME OVER<small>토큰 0개 — 다음 게임에서 다시!</small>';
       } else if (you.status === 'winner') {
-        ov.className = 'reel-overlay win';
-        ov.innerHTML = '🏆 WINNER!<small>' + fmt(you.tokens) + ' 🐯' + (you.tokens >= WIN_TOKENS ? ' · 30,000 달성!' : ' 최종 우승!') + '</small>';
+        ovClass = 'reel-overlay win';
+        ovHtml = '🏆 WINNER!<small>' + fmt(you.tokens) + ' 🐯' + (you.tokens >= WIN_TOKENS ? ' · 30,000 달성!' : ' 최종 우승!') + '</small>';
       } else if (room.phase === 'ended') {
-        ov.className = 'reel-overlay';
-        ov.innerHTML = '🏁 END<small>게임이 끝났어요</small>';
+        ovClass = 'reel-overlay';
+        ovHtml = '🏁 END<small>게임이 끝났어요</small>';
       } else {
-        ov.className = 'reel-overlay hidden';
-        ov.innerHTML = '';
+        ovClass = 'reel-overlay hidden';
+        ovHtml = '';
+      }
+      const ovKey = ovClass + '|' + ovHtml;
+      if (S.overlayKey !== ovKey) {
+        S.overlayKey = ovKey;
+        if (ov.className !== ovClass) ov.className = ovClass;
+        ov.innerHTML = ovHtml;
       }
 
       // ---- banner
       const bi = bannerInfo(room, you);
       const banner = $('resultBanner');
-      banner.className = 'banner ' + bi.cls;
-      banner.textContent = bi.text;
+      const bannerKey = bi.cls + '|' + bi.text;
+      if (S.bannerKey !== bannerKey) {
+        S.bannerKey = bannerKey;
+        banner.className = 'banner ' + bi.cls;
+        banner.textContent = bi.text;
+      }
 
       // ---- controls: 같은 자리·같은 크기의 단일 중앙 액션 버튼(SPIN ↔ STOP 1 ↔ STOP 2 ↔ 🔒 랜덤)
       const spinning = !!(spin && !spin.done);
@@ -2931,10 +3015,11 @@
         actionAria = 'SPIN — 5 타이거토큰 사용해 시작';
       }
       if (actionDisabled && wasActionFocused) S.keepActionFocus = true;
-      btnAction.className = 'btn action-btn mode-' + actionMode;
-      btnAction.dataset.mode = actionMode;
-      btnAction.disabled = actionDisabled;
-      btnAction.setAttribute('aria-label', actionAria);
+      const actionClass = 'btn action-btn mode-' + actionMode;
+      if (btnAction.className !== actionClass) btnAction.className = actionClass;
+      if (btnAction.dataset.mode !== actionMode) btnAction.dataset.mode = actionMode;
+      if (btnAction.disabled !== actionDisabled) btnAction.disabled = actionDisabled;
+      if (btnAction.getAttribute('aria-label') !== actionAria) btnAction.setAttribute('aria-label', actionAria);
       const actionKey = actionMain + '|' + actionSub;
       if (S.actionBtnKey !== actionKey) {
         S.actionBtnKey = actionKey;
@@ -2944,15 +3029,19 @@
         S.keepActionFocus = false;
         try { btnAction.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
       }
-      $('myTokens').textContent = fmt(you.tokens);
+      const myTokensText = fmt(you.tokens);
+      if (S.myTokensText !== myTokensText) {
+        S.myTokensText = myTokensText;
+        $('myTokens').textContent = myTokensText;
+      }
 
       // ---- feed
       const log = (room.log || []).slice(0, 40);
-      const feed = $('feed');
+      let feedHtml;
       if (!log.length) {
-        feed.innerHTML = '<div class="feed-empty">아직 소식이 없어요 — 첫 SPIN을 날려 보세요! 🎰</div>';
+        feedHtml = '<div class="feed-empty">아직 소식이 없어요 — 첫 SPIN을 날려 보세요! 🎰</div>';
       } else {
-        feed.innerHTML = log.map(function (e) {
+        feedHtml = log.map(function (e) {
           const d = new Date(e.t);
           const hh = String(d.getHours()).padStart(2, '0');
           const mm = String(d.getMinutes()).padStart(2, '0');
@@ -2960,6 +3049,10 @@
           return '<div class="feed-item t-' + esc(e.type) + (e.id > S.feedMax ? ' new' : '') + '"><span class="feed-time">' + hh + ':' + mm + ':' + ss + '</span><span class="feed-txt">' + esc(e.text) + '</span></div>';
         }).join('');
         S.feedMax = log[0].id;
+      }
+      if (S.feedHtml !== feedHtml) {
+        S.feedHtml = feedHtml;
+        $('feed').innerHTML = feedHtml;
       }
 
       // ---- tick sound
@@ -3071,8 +3164,12 @@
       const m = $('machine');
       if (!m) return;
       m.classList.remove('lever-kick');
-      void m.offsetWidth;
-      m.classList.add('lever-kick');
+      // void offsetWidth 강제 리플로우 대신 다음 프레임에 다시 붙여 레버 애니메이션을 재시작합니다.
+      if (S.leverRaf != null) cancelAnimationFrame(S.leverRaf);
+      S.leverRaf = requestAnimationFrame(function () {
+        S.leverRaf = null;
+        m.classList.add('lever-kick');
+      });
       clearTimeout(S.leverTimer);
       S.leverTimer = setTimeout(function () { m.classList.remove('lever-kick'); }, 560);
     }
@@ -3112,6 +3209,12 @@
       S.actionBtnKey = '';
       S.keepActionFocus = false;
       S.feedMax = 0;
+      S.cardsHtml = '';
+      S.feedHtml = '';
+      S.overlayKey = '';
+      S.bannerKey = '';
+      S.myTokensText = '';
+      if (S.leverRaf != null) { cancelAnimationFrame(S.leverRaf); S.leverRaf = null; }
       S.staleCount = 0;
       S.spinQueue.length = 0;
       S.uiRev = 0;
@@ -3255,6 +3358,8 @@
       document.addEventListener('pointerdown', function () { Sound.unlock(); }, { passive: true });
       document.addEventListener('keydown', function () { Sound.unlock(); });
       document.addEventListener('visibilitychange', function () { if (!document.hidden) poll(); });
+      window.addEventListener('resize', invalidateReelPitch, { passive: true });
+      window.addEventListener('orientationchange', invalidateReelPitch);
     }
 
     function setSoundButton(on) {
