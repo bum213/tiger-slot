@@ -1,6 +1,7 @@
 'use strict';
 /**
- * 🐯 TIGER SLOT CASINO — 게임 서버 (Vercel Serverless Function)
+ * 🎡 은진랜드 — 게임 서버 (Vercel Serverless Function)
+ * 5인 실시간 3글자 이름 슬롯 아케이드 · 원(KRW) 경제 · 1,000만원 달성 시 우승 교환권 발급
  *
  * 저장소: Upstash Redis(REST) — UPSTASH_REDIS_REST_URL/TOKEN 또는 Vercel KV의 KV_REST_API_URL/TOKEN.
  *         환경변수가 없으면 프로세스 내 메모리(Map)로 동작합니다(로컬 개발·테스트용, storageMode: 'memory').
@@ -12,12 +13,13 @@
 const crypto = require('crypto');
 
 /* ------------------------------------------------------------------ 규칙 상수 */
+const ROOM_VERSION = 2;        // 은진랜드(원화 경제) 방 문서 스키마 버전 — 이전 100🐯 방은 깨끗하게 새 방으로 초기화
 const MAX_PLAYERS = 5;
-const START_TOKENS = 100;      // 시작 타이거토큰
-const SPIN_COST = 5;           // SPIN 1회 소모
-const STEAL_AMOUNT = 20;       // 남의 이름 완성 시 뺏는 토큰
-const JACKPOT_AMOUNT = 10000;  // 본인 이름 완성 시 대박 잭팟
-const WIN_TOKENS = 30000;      // 이 토큰에 도달하는 즉시 최종 우승(게임 종료)
+const START_TOKENS = 100000;     // 시작 10만원 (내부 필드명 tokens 유지 — 표시는 원)
+const SPIN_COST = 5000;          // SPIN 1회 5,000원
+const STEAL_AMOUNT = 200000;     // 남의 이름 완성 시 뺏는 금액 20만원 (대상 잔액까지)
+const JACKPOT_AMOUNT = 1000000;  // 본인 이름 완성 시 잭팟 100만원
+const WIN_TOKENS = 10000000;     // 1,000만원 달성 즉시 최종 우승(게임 종료) + 우승 교환권 발급
 const ROOM_TTL_SEC = 60 * 60 * 24;   // 방 문서 보관 24시간
 const LOG_MAX = 80;                  // 활동 피드 보관 개수
 const SPIN_TIMEOUT_MS = 40000;       // STOP을 누르지 않으면 서버가 자동 진행
@@ -26,6 +28,14 @@ const AUTO_STOP3_MS = 2500;          // 클라이언트가 끊겨도 서버가 3
 
 const MISS_SYMBOLS = ['🐯', '💎', '🍒', '🔔', '⭐', '🍀'];
 const BOT_POOL = ['김철수', '이영희', '박민수', '최지우', '정다은', '한지민', '오세훈', '윤서연'];
+
+/* 금액 표기 헬퍼 — 내부 tokens 는 원 단위 정수 */
+function fmt(n) { return Number(n || 0).toLocaleString('ko-KR'); }
+function won(n) { return fmt(n) + '원'; }
+function kstString(ms) {
+  const d = new Date(Number(ms) + 9 * 60 * 60 * 1000);
+  return d.toISOString().slice(0, 10) + ' ' + d.toISOString().slice(11, 19) + ' (KST)';
+}
 
 /* 확률 설계(서버 결정) */
 const P_PAIR_COMPLETE = 0.40;    // 2번 슬롯: 1번 슬롯과 짝이 되는 글자를 우선 선택할 확률(연출 비중)
@@ -162,6 +172,7 @@ async function writeRaw(code, nextRaw, prevRaw, existed) {
 function freshRoom(code) {
   const now = Date.now();
   return {
+    v: ROOM_VERSION,
     code,
     phase: 'lobby',           // lobby → playing → ended
     rev: 0,
@@ -173,9 +184,30 @@ function freshRoom(code) {
     winner: null,
     winnerSeat: null,
     winnerIsBot: false,
+    voucher: null,            // 1,000만원 달성 우승 시 발급되는 🎡 은진랜드 우승 교환권
     players: [],
     log: [],
     logSeq: 0,
+  };
+}
+
+/** 1,000만원 달성 우승자에게 발급하는 결정적·고유 우승 교환권 (EUNJIN-XXXX-XXXX) */
+function makeVoucher(room, winner, now) {
+  const seed = [room.code, room.gameNo || 0, winner.seat, winner.name, room.startedAt || 0, now].join('|');
+  const h = crypto.createHash('sha256').update(seed).digest('hex').toUpperCase();
+  const code = 'EUNJIN-' + h.slice(0, 4) + '-' + h.slice(4, 8);
+  return {
+    code,
+    title: '🎡 은진랜드 우승 교환권',
+    prize: '1,000만원 달성 우승',
+    winner: winner.name,
+    winnerSeat: winner.seat,
+    winnerIsBot: !!winner.isBot,
+    finalBalance: winner.tokens,
+    roomCode: room.code,
+    gameNo: room.gameNo || 0,
+    issuedAt: now,
+    issuedAtKst: kstString(now),
   };
 }
 
@@ -189,8 +221,15 @@ async function withRoom(code, mutate) {
     const existed = raw !== null;
     let room;
     try { room = existed ? JSON.parse(raw) : freshRoom(code); } catch (e) { room = freshRoom(code); }
+    // 구버전(타이거 슬롯 100🐯 시드) 방 문서는 은진랜드 개편과 맞지 않으므로 깨끗하게 새 방으로 초기화합니다.
+    let migrated = false;
+    if (existed && (!room || room.v !== ROOM_VERSION)) {
+      room = freshRoom(code);
+      addLog(room, 'reset', '🎡 은진랜드 개편으로 방이 새로 초기화됐어요 — 다시 입장해 주세요!', {});
+      migrated = true;
+    }
     const ctx = { result: null };
-    const changed = mutate(room, ctx) === true;
+    const changed = (mutate(room, ctx) === true) || migrated;
     if (!changed && existed) return { room, ctx, wrote: false };
     if (!changed && !existed) return { room, ctx, wrote: false };
     room.rev = (room.rev || 0) + 1;
@@ -333,6 +372,7 @@ function beginGame(room, now, ctx) {
   room.winner = null;
   room.winnerSeat = null;
   room.winnerIsBot = false;
+  room.voucher = null;
   for (const p of room.players) {
     p.tokens = START_TOKENS;
     p.status = 'playing';
@@ -341,17 +381,17 @@ function beginGame(room, now, ctx) {
     p.lastDeltaAt = 0;
     p.spin = null;
   }
-  addLog(room, 'start', `🎉 5명 모두 READY! 게임 시작 — 각자 ${START_TOKENS} 🐯 지급!`, {});
+  addLog(room, 'start', `🎉 5명 모두 READY! 게임 시작 — 각자 ${won(START_TOKENS)} 지급!`, {});
   if (ctx) ctx.result = Object.assign(ctx.result || {}, { started: true, gameNo: room.gameNo });
 }
 
 /**
- * - 누군가 WIN_TOKENS(30,000) 이상에 도달하면 즉시 그 플레이어가 우승하며 게임 종료
- * - 토큰이 SPIN_COST(5)개 미만(스핀 진행 중이 아닌) 플레이어는 게임 오버, 생존자가 1명이면 우승 종료
+ * - 누군가 WIN_TOKENS(10,000,000원) 이상에 도달하면 즉시 그 플레이어가 우승하며 게임 종료 + 우승 교환권 발급
+ * - 잔액이 SPIN_COST(5,000원) 미만(스핀 진행 중이 아닌) 플레이어는 게임 오버, 생존자가 1명이면 우승 종료
  */
 function settle(room, now) {
   if (room.phase !== 'playing') return;
-  // 30,000 🐯 달성 즉시 우승 (사람·봇 모두 동일)
+  // 10,000,000원 달성 즉시 우승 + 🎡 은진랜드 우승 교환권 발급 (사람·봇 모두 동일)
   const achievers = room.players
     .filter((p) => p.status === 'playing' && p.tokens >= WIN_TOKENS)
     .sort((a, b) => (b.tokens - a.tokens) || (a.seat - b.seat));
@@ -363,13 +403,14 @@ function settle(room, now) {
     room.winner = w.name;
     room.winnerSeat = w.seat;
     room.winnerIsBot = !!w.isBot;
-    addLog(room, 'winner', `🏆 ${w.name} 30,000 🐯 달성! 최종 우승!`, { seat: w.seat, amount: w.tokens });
+    room.voucher = makeVoucher(room, w, now);
+    addLog(room, 'winner', `🏆 ${w.name} ${won(WIN_TOKENS)} 달성! 최종 우승!`, { seat: w.seat, amount: w.tokens, voucherCode: room.voucher.code });
     return;
   }
   for (const p of room.players) {
     if (p.status === 'playing' && p.tokens < SPIN_COST && !(p.spin && !p.spin.done)) {
       p.status = 'gameover';
-      addLog(room, 'gameover', `💀 ${p.name} 게임 오버! 토큰 ${p.tokens}개`, { seat: p.seat });
+      addLog(room, 'gameover', `💀 ${p.name} 게임 오버! 잔액 ${won(p.tokens)}`, { seat: p.seat });
     }
   }
   const playing = room.players.filter((p) => p.status === 'playing');
@@ -382,13 +423,15 @@ function settle(room, now) {
     room.winner = w.name;
     room.winnerSeat = w.seat;
     room.winnerIsBot = !!w.isBot;
-    addLog(room, 'winner', `🏆 ${w.name} 최종 우승! ${w.tokens.toLocaleString('ko-KR')} 🐯`, { seat: w.seat, amount: w.tokens });
+    room.voucher = null;
+    addLog(room, 'winner', `🏆 ${w.name} 최종 우승! ${won(w.tokens)}`, { seat: w.seat, amount: w.tokens });
   } else if (playing.length === 0) {
     room.phase = 'ended';
     room.endedAt = now;
     room.winner = null;
     room.winnerSeat = null;
     room.winnerIsBot = false;
+    room.voucher = null;
     addLog(room, 'winner', '🏁 게임 종료 — 모두 게임 오버!', {});
   } else if (humansPlaying.length === 0) {
     // 남은 생존자가 봇뿐이면(1인 테스트에서 내가 게임 오버된 경우 등) 더 진행할 사람이 없으므로 게임을 끝냅니다.
@@ -398,7 +441,11 @@ function settle(room, now) {
     room.winner = top.name;
     room.winnerSeat = top.seat;
     room.winnerIsBot = !!top.isBot;
-    addLog(room, 'winner', `🏁 모든 플레이어 게임 오버 — 게임 종료! 1위 ${top.name} (${top.tokens.toLocaleString('ko-KR')} 🐯)`, { seat: top.seat, amount: top.tokens });
+    const voucherEarned = top.tokens >= WIN_TOKENS;
+    room.voucher = voucherEarned ? makeVoucher(room, top, now) : null;
+    addLog(room, 'winner', voucherEarned
+      ? `🏆 ${top.name} ${won(WIN_TOKENS)} 달성! 최종 우승!`
+      : `🏁 모든 플레이어 게임 오버 — 게임 종료! 1위 ${top.name} (${won(top.tokens)})`, { seat: top.seat, amount: top.tokens });
   }
 }
 
@@ -419,7 +466,7 @@ function resolveSpin(room, player, r3, now) {
     player.lastDeltaAt = now;
     spin.delta = delta;
     spin.targetName = player.name;
-    addLog(room, 'jackpot', `👑 ${player.name} 잭팟!! 「${trio}」 자기 이름 완성 +${delta.toLocaleString('ko-KR')} 🐯`, { seat: player.seat, amount: delta });
+    addLog(room, 'jackpot', `👑 ${player.name} 잭팟!! 「${trio}」 자기 이름 완성 +${won(delta)}`, { seat: player.seat, amount: delta });
   } else if (r3.outcome === 'steal') {
     const target = room.players.find((p) => p.seat === r3.targetSeat);
     const amount = target ? Math.min(STEAL_AMOUNT, Math.max(0, target.tokens)) : 0;
@@ -432,7 +479,7 @@ function resolveSpin(room, player, r3, now) {
       target.lastDeltaAt = now;
       spin.delta = amount;
       spin.targetName = target.name;
-      addLog(room, 'steal', `😈 ${player.name} → ${target.name} 「${trio}」 완성! ${amount} 🐯 뺏기!`, { seat: player.seat, targetSeat: target.seat, amount });
+      addLog(room, 'steal', `😈 ${player.name} → ${target.name} 「${trio}」 완성! ${won(amount)} 뺏기!`, { seat: player.seat, targetSeat: target.seat, amount });
     } else {
       spin.outcome = 'miss';
       addLog(room, 'miss', `💨 ${player.name} 「${trio}」 — 아쉽게 무득`, { seat: player.seat, amount: 0 });
@@ -568,7 +615,7 @@ function actSpin(room, body, now, ctx) {
   if (me.status !== 'playing') throw new ApiError(409, 'not_playing', '지금은 스핀할 수 없습니다.');
   if (me.spin && !me.spin.done) throw new ApiError(409, 'spin_in_progress', '이미 슬롯이 돌고 있습니다.');
   if (me.tokens < SPIN_COST) {
-    throw new ApiError(409, 'not_enough_tokens', `토큰이 부족합니다 (${SPIN_COST}개 필요).`);
+    throw new ApiError(409, 'not_enough_tokens', `잔액이 부족합니다 (${won(SPIN_COST)} 필요).`);
   }
   me.tokens -= SPIN_COST;
   me.lastDelta = -SPIN_COST;
@@ -578,7 +625,7 @@ function actSpin(room, body, now, ctx) {
     r1: null, r2: null, r3: null, stop2At: null,
     done: false, outcome: null, delta: null, targetSeat: null, targetName: null,
   };
-  addLog(room, 'spin', `🎰 ${me.name} SPIN! (-${SPIN_COST} 🐯)`, { seat: me.seat, amount: -SPIN_COST });
+  addLog(room, 'spin', `🎰 ${me.name} SPIN! (-${won(SPIN_COST)})`, { seat: me.seat, amount: -SPIN_COST });
   ctx.result = { spin: me.spin };
   return true;
 }
@@ -640,6 +687,7 @@ function actReset(room, body, now, ctx) {
   room.winner = null;
   room.winnerSeat = null;
   room.winnerIsBot = false;
+  room.voucher = null;
   addLog(room, 'reset', `🔄 ${me.name} 님이 새 게임을 준비했습니다 — 다시 READY 해 주세요!`, {});
   ctx.result = { reset: true };
   return true;
@@ -659,6 +707,7 @@ function actLeave(room, body, now, ctx) {
     room.winner = null;
     room.winnerSeat = null;
     room.winnerIsBot = false;
+    room.voucher = null;
   }
   ctx.result = { left: true };
   return true;
@@ -696,6 +745,7 @@ function publicRoom(room) {
     spinStep: p.spin && !p.spin.done ? p.spin.step : 0,
   }));
   return {
+    v: room.v || ROOM_VERSION,
     code: room.code,
     phase: room.phase,
     rev: room.rev || 0,
@@ -705,6 +755,7 @@ function publicRoom(room) {
     winner: room.winner || null,
     winnerSeat: room.winnerSeat == null ? null : room.winnerSeat,
     winnerIsBot: !!room.winnerIsBot,
+    voucher: room.voucher || null,
     players,
     log: (room.log || []).slice(0, LOG_MAX),
   };
@@ -772,7 +823,8 @@ async function handler(req, res) {
 module.exports = handler;
 /* 단위 테스트용 내부 함수 노출 (Vercel은 handler만 호출합니다.) */
 module.exports.__internals = {
-  MAX_PLAYERS, START_TOKENS, SPIN_COST, STEAL_AMOUNT, JACKPOT_AMOUNT, WIN_TOKENS,
+  ROOM_VERSION, MAX_PLAYERS, START_TOKENS, SPIN_COST, STEAL_AMOUNT, JACKPOT_AMOUNT, WIN_TOKENS,
+  fmt, won, kstString, makeVoucher,
   MISS_SYMBOLS, BOT_POOL, P_PAIR_COMPLETE, P_OWN_JACKPOT, P_OWN_OTHER, P_OTHER_STEAL,
   pickReel1, pickReel2, pickReel3, pickTimedChar, singleChar, normalizeName, sanitizeRoom, freshRoom,
   beginGame, settle, resolveSpin, autoAdvance, dispatch, publicRoom, youOf,

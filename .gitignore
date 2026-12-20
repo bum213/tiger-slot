@@ -5,3 +5,4 @@ node_modules/
 .push-secrets.json
 tmp/
 tests/tmp/
+__pycache__/

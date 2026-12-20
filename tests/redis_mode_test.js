@@ -102,27 +102,43 @@ const post = (room, cid, action, extra) => call('POST', Object.assign({ room, cl
   ok(r.body.ok && r.body.room.players.length === 0 && r.body.you === null, '없는 방 GET → 빈 대기실 응답');
   ok(!log.slice(before).some((c) => c[0] === 'EVAL'), '없는 방 GET 은 쓰기(EVAL) 없음');
 
-  // 규칙 상수 + Redis 경로에서 SPIN -5 · 30,000 달성 즉시 우승
+  // 규칙 상수(원화 경제) + Redis 경로에서 SPIN -5,000원 · 10,000,000원 달성 즉시 우승 + 교환권
   const GI = require(path.join(__dirname, '..', 'api', 'game.js')).__internals;
-  ok(GI.SPIN_COST === 5 && GI.WIN_TOKENS === 30000 && GI.P_OWN_JACKPOT === 0.10 && GI.P_OTHER_STEAL === 0.50,
-    '규칙 상수: SPIN_COST 5 · WIN_TOKENS 30000 · 잭팟 10% · 뺏기 50%', [GI.SPIN_COST, GI.WIN_TOKENS, GI.P_OWN_JACKPOT, GI.P_OTHER_STEAL]);
+  ok(GI.START_TOKENS === 100000 && GI.SPIN_COST === 5000 && GI.STEAL_AMOUNT === 200000 && GI.JACKPOT_AMOUNT === 1000000 && GI.WIN_TOKENS === 10000000 && GI.P_OWN_JACKPOT === 0.10 && GI.P_OTHER_STEAL === 0.50,
+    '규칙 상수: 시작 100,000원 · SPIN 5,000원 · 뺏기 200,000원 · 잭팟 1,000,000원 · WIN 10,000,000원 · 잭팟 10% · 뺏기 50%',
+    [GI.START_TOKENS, GI.SPIN_COST, GI.STEAL_AMOUNT, GI.JACKPOT_AMOUNT, GI.WIN_TOKENS, GI.P_OWN_JACKPOT, GI.P_OTHER_STEAL]);
+  const beforeJoin = JSON.parse(store.get('ts:room:r1'));
+  ok(beforeJoin.v === 2 && beforeJoin.players[0].tokens === 100000 && beforeJoin.players[1].tokens === 100000, '새 방 문서 v2 · 입장 시 100,000원 지급', [beforeJoin.v, beforeJoin.players[0].tokens]);
   await post('r1', 'c3', 'join', { name: '박민수' });
   await post('r1', 'c4', 'join', { name: '최지우' });
   await post('r1', 'c5', 'join', { name: '한지민' });
   for (const cid of ['c1', 'c2', 'c3', 'c4', 'c5']) await post('r1', cid, 'ready', { ready: true });
   r = await post('r1', 'c1', 'spin');
-  ok(r.body.ok && r.body.you.tokens === 95 && r.body.you.spin.step === 1, 'Redis 경로: SPIN -5 (100→95)', r.body.you && r.body.you.tokens);
-  // 저장된 방 문서에서 c1 토큰을 30,000으로 올리고 c2가 퇴장 → actLeave→settle 이 즉시 우승 판정
+  ok(r.body.ok && r.body.you.tokens === 95000 && r.body.you.spin.step === 1, 'Redis 경로: SPIN -5,000원 (100,000→95,000)', r.body.you && r.body.you.tokens);
+  // 저장된 방 문서에서 c1 잔액을 10,000,000원으로 올리고 c2가 퇴장 → actLeave→settle 이 즉시 우승·교환권 판정
   const cur = JSON.parse(store.get('ts:room:r1'));
-  cur.players.find((p) => p.seat === 0).tokens = 30000;
+  cur.players.find((p) => p.seat === 0).tokens = 10000000;
   cur.players.find((p) => p.seat === 0).spin = null;
   store.set('ts:room:r1', JSON.stringify(cur));
   r = await post('r1', 'c2', 'leave');
   ok(r.body.ok && r.body.room.phase === 'ended' && r.body.room.winner === '김철수' && r.body.room.winnerSeat === 0,
-    'Redis 경로: 30,000 달성 즉시 우승 (phase=ended · winner 김철수)', { phase: r.body.room.phase, winner: r.body.room.winner });
+    'Redis 경로: 10,000,000원 달성 즉시 우승 (phase=ended · winner 김철수)', { phase: r.body.room.phase, winner: r.body.room.winner });
+  ok(r.body.room.voucher && /^EUNJIN-[0-9A-F]{4}-[0-9A-F]{4}$/.test(r.body.room.voucher.code) && r.body.room.voucher.winner === '김철수' && r.body.room.voucher.finalBalance === 10000000,
+    'Redis 경로: 우승 교환권 발급 (EUNJIN-XXXX-XXXX · 우승자 김철수 · 10,000,000원)', r.body.room.voucher);
   const stored = JSON.parse(store.get('ts:room:r1'));
-  ok(stored.phase === 'ended' && stored.log[0].type === 'winner' && stored.log[0].text === '🏆 김철수 30,000 🐯 달성! 최종 우승!',
+  ok(stored.phase === 'ended' && stored.log[0].type === 'winner' && stored.log[0].text === '🏆 김철수 10,000,000원 달성! 최종 우승!',
     'Redis 저장 문서에 우승 로그·ended 저장', stored.log[0]);
+  ok(stored.voucher && stored.voucher.code === r.body.room.voucher.code, 'Redis 저장 문서에 우승 교환권 저장', stored.voucher);
+
+  // 구버전(타이거 슬롯 100🐯 시드) 방 문서는 읽는 순간 은진랜드 새 방으로 깨끗하게 초기화
+  const oldRoom = { code: 'legacy', phase: 'playing', rev: 5, gameNo: 1, startedAt: 1, endedAt: 0, winner: null, winnerSeat: null, winnerIsBot: false,
+    players: [{ seat: 0, name: '김철수', clientId: 'old1', isBot: false, ready: true, tokens: 95, status: 'playing', lastDelta: 0, lastDeltaAt: 0, spin: null, joinedAt: 1 }], log: [{ id: 1, t: 1, type: 'start', text: '옛 게임' }], logSeq: 1 };
+  store.set('ts:room:legacy', JSON.stringify(oldRoom));
+  r = await call('GET', null, 'room=legacy&clientId=old1');
+  const migrated = JSON.parse(store.get('ts:room:legacy'));
+  ok(r.body.ok && r.body.room.v === 2 && r.body.room.phase === 'lobby' && r.body.room.players.length === 0 && r.body.room.code === 'legacy',
+    '구버전 100🐯 방 문서 → v2 새 방으로 자동 초기화 (대기실·인원 0)', { v: r.body.room.v, phase: r.body.room.phase, players: r.body.room.players.length });
+  ok(migrated.v === 2 && migrated.log.some((e) => String(e.text).includes('은진랜드')), '초기화된 v2 방 문서가 Redis에 저장 + 안내 로그', migrated.log[0] && migrated.log[0].text);
 
   // 잘못된 토큰 → 502 storage_error
   process.env.KV_REST_API_TOKEN = 'wrong';
