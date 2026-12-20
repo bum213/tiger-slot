@@ -1564,7 +1564,8 @@
     /* 릴 회전 속도 — 1번(느림, 글자당 580ms)·2번(빠름, 글자당 400ms)을 타이밍으로 고르고, 3번은 랜덤 고속(85ms) */
     const REEL1_STEP_MS = 580, REEL2_STEP_MS = 400, REEL3_STEP_MS = 85;
     const REEL_SETTLE_MS = 200; // 1·2번 릴 정지 스냅(오버슈트 + 스프링 안착) 시간 — 타이밍으로 멈추므로 짧고 또렷하게
-    /* 3번 릴 감속 정지: 돌던 릴이 easeOut 감속 곡선으로 6~9칸 이상 굴러가며 천천히 멈춘 뒤 미세 스프링으로 안착 */
+    /* 3번 릴 감속 정지 목표 시간: 돌던 속도(v0)를 그대로 이어받은 easeOut 감속으로 4~14칸 굴러가며
+       끝에서 3~4px만 살짝 지나친 뒤 한 번의 smoothstep 복귀로 정확히 안착 (속도 급증·다중 바운스 없음) */
     const REEL3_SETTLE_MS = 1150;           // 기본 감속 정지 시간(스릴 판정 불가 시)
     const REEL3_SETTLE_SUSPENSE_MS = 1250;  // 1·2번 릴이 어떤 플레이어의 앞 2글자와 일치 → 한 박자 더 길게(쫄깃)
     const REEL3_SETTLE_PLAIN_MS = 900;      // 아무 일치도 없는 일반 스핀 → 조금 더 빠릿하게
@@ -2788,12 +2789,14 @@
           if (stl.kind === 'decel3') {
             if (u < stl.phaseA) {
               const a = u / stl.phaseA;
-              // easeOut 감속 주행: 릴 회전 속도를 이어받아 굴러가다 끝으로 갈수록 미끄러지듯 느려집니다.
+              // easeOut 감속 주행: 시작 속도 v(0)=st.speed(회전 속도)를 그대로 이어받아
+              // 속도가 v0*(1-a)^(power-1) 로 단조 감소하며 끝(over)에서 0이 됩니다.
               s = stl.from + (stl.over - stl.from) * (1 - Math.pow(1 - a, stl.power));
             } else {
               const b = (u - stl.phaseA) / (1 - stl.phaseA);
-              // 미세 스프링 안착: 살짝 지나친 over에서 감쇠 진동하며 정확히 목표 셀(to)에 박힙니다.
-              s = stl.to + (stl.over - stl.to) * Math.pow(1 - b, 2) * Math.cos(b * Math.PI * 2.5);
+              // 한 번의 매끄러운 복귀(smoothstep, 양끝 속도 0): 살짝 지나친 over(3~4px)에서
+              // 진동 없이 정확히 목표 셀(to)로 한 번만 미끄러져 박힙니다.
+              s = stl.over + (stl.to - stl.over) * (b * b * (3 - 2 * b));
             }
             applyDrumOffset(st, s);
             // 글자 경계를 지날 때마다 'tick' — 감속과 동기화된 tick-tick... tick... THUNK
@@ -2897,8 +2900,9 @@
       return hit ? REEL3_SETTLE_SUSPENSE_MS : REEL3_SETTLE_PLAIN_MS;
     }
     /** 정지 스냅: 현재 위치에서 목표 글자 셀까지 가장 가까운 거리로 굴러가 오버슈트 후 안착합니다.
-     *  1·2번은 200ms 기계식 스냅, 3번(k===3)은 돌던 관성을 이어 받아 6~9칸 이상 굴러가며
-     *  easeOut 감속(기본 quart) → 살짝 지나친 뒤 미세 스프링으로 안착하는 카지노식 감속 정지입니다. */
+     *  1·2번은 200ms 기계식 스냅, 3번(k===3)은 돌던 관성을 이어 받아 4~14칸 굴러가며
+     *  시작 속도 v(0)=회전 속도로 easeOut 감속 → 3~4px 미세 오버슈트 → 한 번의 매끄러운 복귀
+     *  (진동·다중 바운스 없음)로 정확히 목표 셀에 박히는 중량감 있는 감속 정지입니다. */
     function startReelSettle(k, st, symbol) {
       const reel = $('reel' + k);
       const n = st.n, pitch = st.pitch;
@@ -2909,23 +2913,38 @@
       st.mode = 'settle';
       st.target = symbol;
       if (k === 3) {
-        // 목표 글자 셀까지 최소 6칸 이상 앞으로 굴러간 뒤 멈춥니다(스트립 길이에 따라 6~n+5칸).
+        const dur = reel3DecelMs(S.data && S.data.room, S.data && S.data.you && S.data.you.spin); // 목표 감속 정지 시간(ms)
+        // 시작 속도(v0)는 회전 속도와 정확히 일치시킵니다 — 감속 시작 순간 속도 급증(튐) 없음.
+        const v0 = st.speed || (pitch * 1000 / REEL3_STEP_MS);
+        const powerBase = 3.0; // easeOut 지수(꼬리가 길게 미끄러지는 감속)
+        const BACK_MS = 110;   // 미세 오버슈트(3~4px)에서 목표 셀로 한 번에 복귀하는 안착 시간
+        // 목표 시간 dur에 맞는 칸 수: targetCells = v0 * desiredSec / (power * pitch).
+        // pitch가 약분되므로 화면 크기와 무관하게 같은 셀 수가 나옵니다.
+        const targetCells = (v0 * ((dur - BACK_MS) / 1000)) / (powerBase * pitch);
+        const minCells = Math.max(4, Math.round(targetCells));
+        // 목표 글자 셀에 정확히 닿는 칸 수(…, c0, c0+n, …) 중 minCells 이상인 최소값.
         let cells = jC - jNear;
-        while (cells < 6) cells += n;
+        while (cells < minCells - 1e-6) cells += n;
         const to = st.s + cells * pitch;
-        const overPx = Math.min(9, Math.max(4, pitch * 0.12));
-        const dur = reel3DecelMs(S.data && S.data.room, S.data && S.data.you && S.data.you.spin);
-        const phaseA = 0.82; // 앞 82%는 감속 주행(easeOut), 뒤 18%는 미세 스프링 안착
-        const T = phaseA * dur / 1000; // 감속 주행 시간(초)
-        const L = (to + overPx) - st.s; // 주행 거리(px)
-        // easeOutQuart(지수 4)가 기본. 다만 거리가 길 때 시작 속도가 회전 속도보다
-        // 1.75배 넘게 튀지 않도록 지수를 자동으로 낮춰(최소 1.35) 매끈하게 이어 붙입니다.
-        let power = 4;
-        const vSpin = st.speed || (pitch * 1000 / REEL3_STEP_MS);
-        if (4 * L / T > vSpin * 1.75) power = Math.max(1.35, 1.75 * vSpin * T / L);
+        const overPx = Math.max(3, Math.min(4, pitch * 0.06)); // 3~4px 미세 오버슈트
+        const over = to + overPx;
+        const L = over - st.s; // 감속 주행 거리(px)
+        // easeOut 구간 시간 T(초): v(0) = power * L / T = v0 이 되도록 T = power * L / v0.
+        // T가 범위를 벗어나면 T만 0.75~1.55초로 클램프하고 power를 다시 맞춰
+        // v(0) === v0(회전 속도) 연속성을 항상 보존합니다.
+        let T = powerBase * L / v0;
+        let power = powerBase;
+        if (T > 1.55) { T = 1.55; power = v0 * T / L; }
+        else if (T < 0.75) { T = 0.75; power = v0 * T / L; }
+        const totalMs = T * 1000 + BACK_MS;
+        const phaseA = (T * 1000) / totalMs;
+        // 이전 스핀 프레임 시각(S.drumLastT)에서 감속을 시작해 첫 감속 프레임도 속도가 끊기지 않게 합니다.
+        const prevT = S.drumLastT;
+        const nowT = drumNow();
+        const t0 = (prevT != null && nowT - prevT >= 0 && nowT - prevT <= 60) ? prevT : nowT;
         st.settle = {
-          kind: 'decel3', t0: drumNow(), dur: dur, phaseA: phaseA,
-          from: st.s, to: to, over: to + overPx, power: power,
+          kind: 'decel3', t0: t0, dur: totalMs, phaseA: phaseA,
+          from: st.s, to: to, over: over, power: power,
           tickCell: Math.round(jC),
         };
       } else {
