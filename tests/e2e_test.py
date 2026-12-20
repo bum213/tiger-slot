@@ -494,6 +494,36 @@ def main():
             check("이영" in p1.inner_text("#resultBanner") and "강탈 찬스" in p1.inner_text("#resultBanner"), "타이밍 선택 「이영」 → 2매치 텐션 배너")
             check(p1.locator("#btnStop3").count() == 0, "3번 슬롯은 STOP 버튼 없음(랜덤)")
             p1.wait_for_function("() => document.getElementById('resultBanner').textContent.includes('뺏기')", timeout=8000)
+            steal_t0 = time.time()
+            # ---- 뺏기 연출(공격자): is-steal 네온 플래시 · 떠오르는 강탈 배지 · 리더보드 강조 팝
+            check(p1.evaluate("document.getElementById('cabinet').classList.contains('is-steal')"),
+                  "뺏기 연출: 캐비닛 is-steal 바이올렛/시안 네온 플래시 활성")
+            check(p1.evaluate("document.getElementById('machine').classList.contains('is-steal')"),
+                  "뺏기 연출: 머신 is-steal 쉐이크 상태 활성")
+            check(p1.evaluate("getComputedStyle(document.getElementById('cabinet')).animationName.includes('stealCabinetGlow')"),
+                  "뺏기 연출: 캐비닛 stealCabinetGlow 네온 글로우 애니메이션 적용")
+            check(p1.evaluate("getComputedStyle(document.getElementById('machine')).animationName.includes('stealShake')"),
+                  "뺏기 연출: 머신 @keyframes stealShake 적용")
+            toast_visible = p1.is_visible("#stealToast")
+            toast_txt = p1.inner_text("#stealToast") if toast_visible else ""
+            check(toast_visible and "😈" in toast_txt and "이영희" in toast_txt and "+20 🐯 강탈!" in toast_txt,
+                  "뺏기 연출: 떠오르는 강탈 배지 '😈 이영희 → +20 🐯 강탈!' 표시", toast_txt)
+            check(p1.evaluate("getComputedStyle(document.getElementById('stealToast')).position === 'absolute'"),
+                  "강탈 배지는 캐비닛 위에 떠 있는 absolute 오버레이")
+            check(p1.evaluate("""() => {
+                const b = document.getElementById('btnAction');
+                const r = b.getBoundingClientRect();
+                const el = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+                return !!(el && (el === b || b.contains(el)));
+            }"""), "강탈 배지가 SPIN 버튼을 가리지 않음 (버튼 중심 hit-test = #btnAction)")
+            check(p1.evaluate("document.querySelector('.pcard[data-seat=\"0\"]').classList.contains('steal-gain')"),
+                  "리더보드 강조: 공격자 김철수 카드 steal-gain 팝")
+            check(p1.evaluate("document.querySelector('.pcard[data-seat=\"1\"]').classList.contains('steal-loss')"),
+                  "리더보드 강조: 피해자 이영희 카드 steal-loss 팝")
+            gain_badge = p1.text_content('.pcard[data-seat="0"] .p-delta.plus') or ""
+            loss_badge = p1.text_content('.pcard[data-seat="1"] .p-delta.minus') or ""
+            check("+20" in gain_badge, "리더보드 강조: 공격자 +20 이득 배지", gain_badge)
+            check("-20" in loss_badge, "리더보드 강조: 피해자 -20 손실 배지", loss_badge)
             check(p1.inner_text("#sym3").strip() == "희", "3번 슬롯 자동 정지 → '희' (약 1초 후)")
             p1.wait_for_function("() => { const l = window.__r3log; return !!(l && l.length > 0 && l[l.length - 1].t >= 2180); }", timeout=4000)
             r3log = p1.evaluate("window.__r3log")
@@ -510,6 +540,11 @@ def main():
             feed = p1.inner_text("#feed")
             check("뺏기" in feed and "이영희" in feed, "활동 피드에 뺏기 기록")
             p1.screenshot(path=str(SHOTS / "04_steal.png"))
+            p1.wait_for_function("() => document.getElementById('stealToast').classList.contains('hidden')", timeout=6000)
+            toast_elapsed = time.time() - steal_t0
+            check(1.0 <= toast_elapsed <= 3.2, f"강탈 배지가 약 1.6초 후 자동 해제 (측정 {toast_elapsed:.2f}s)", toast_elapsed)
+            check(p1.evaluate("!document.getElementById('cabinet').classList.contains('is-steal') && !document.getElementById('machine').classList.contains('is-steal')"),
+                  "is-steal 네온 플래시·쉐이크가 약 1.5초 후 자동 해제")
 
             # --- 다른 기기(이영희)를 미리 열어 두고, 잭팟이 터질 때 방 전체 실시간 경고를 확인
             ctx2 = new_mobile_ctx()
@@ -524,6 +559,9 @@ def main():
             p2.wait_for_function("() => document.getElementById('myTokens').textContent.trim() === '80'")
             check(True, "다른 기기(이영희): 튜토리얼 1회 표시 후 내 토큰 80 반영")
             check("115" in p2.text_content('.pcard[data-seat="0"]'), "다른 기기에서도 김철수 115 🐯 실시간 반영")
+            p2.wait_for_timeout(600)
+            check(p2.evaluate("document.getElementById('stolenAlert').classList.contains('hidden') && !document.getElementById('cabinet').classList.contains('is-stolen')"),
+                  "피해자 기기: 초기 로드 시 과거 뺏기 로그는 재생하지 않음(털림 경고·is-stolen 숨김)")
 
             # --- 잭팟: 김철수 「김철수」를 타이밍으로 고르기 → +10,000
             t_queue([0.01])  # 3번 슬롯: 내 이름 앞2글자 일치 → 잭팟 10%
@@ -620,6 +658,42 @@ def main():
             p2.wait_for_function("() => document.querySelector('.pcard[data-seat=\"0\"]').textContent.includes('10,110')", timeout=5000)
             kim_card = p2.text_content('.pcard[data-seat="0"]')
             check("10,110" in kim_card, "다른 기기에서도 김철수 10,110 🐯 실시간 반영", kim_card)
+            # --- 피해자 연출: 김철수가 다시 이영희에게서 20 뺏기 → 이영희 기기(p2)에 털림 경고·화면 틴트·is-stolen
+            ok1, ok2 = spin_pick(p1, "이", "영", [0.0, 0.0])
+            check(ok1 and ok2, "피해자 테스트 스핀: 김철수가 타이밍으로 「이」「영」 선택")
+            p1.wait_for_function("() => document.getElementById('resultBanner').textContent.includes('뺏기')", timeout=8000)
+            check(p1.is_visible("#stealToast") and "이영희" in p1.inner_text("#stealToast"),
+                  "공격자 화면에도 강탈 배지 재표시")
+            p2.wait_for_selector("#stolenAlert:not(.hidden)", timeout=8000)
+            stolen_t0 = time.time()
+            stolen_txt = p2.inner_text("#stolenAlert")
+            check("😱" in stolen_txt and "김철수" in stolen_txt and "20 🐯" in stolen_txt and "털렸어요!!" in stolen_txt,
+                  "피해자 기기: '😱 김철수한테 20 🐯 털렸어요!!' 경고 배너", stolen_txt)
+            check(p2.evaluate("getComputedStyle(document.getElementById('stolenAlert')).position === 'fixed'"),
+                  "피해자 경고 배너가 화면 상단에 고정(fixed) 표시")
+            check(p2.evaluate("document.getElementById('cabinet').classList.contains('is-stolen')"),
+                  "피해자 기기: 캐비닛 is-stolen 크림슨 상태 활성")
+            check(p2.evaluate("document.getElementById('machine').classList.contains('is-stolen')"),
+                  "피해자 기기: 머신 is-stolen 쉐이크 상태 활성")
+            check(p2.evaluate("getComputedStyle(document.getElementById('machine')).animationName.includes('stolenShake')"),
+                  "피해자 기기: 머신 @keyframes stolenShake 적용")
+            check(p2.evaluate("getComputedStyle(document.getElementById('cabinet')).animationName.includes('stolenCabinetGlow')"),
+                  "피해자 기기: 캐비닛 stolenCabinetGlow 크림슨 펄스 적용")
+            check(p2.evaluate("document.getElementById('stealVictimFlash').classList.contains('flash')"),
+                  "피해자 기기: 붉은 화면 틴트 #stealVictimFlash 발동")
+            check(p2.evaluate("getComputedStyle(document.getElementById('stealVictimFlash')).position === 'fixed'"),
+                  "피해자 화면 틴트는 전체 화면 fixed 오버레이")
+            check(p2.evaluate("document.querySelector('.pcard[data-seat=\"1\"]').classList.contains('is-stolen')"),
+                  "피해자 기기: 내 카드 is-stolen 강조")
+            check(p2.inner_text("#myTokens").strip() == "60" and p1.inner_text("#myTokens").strip() == "10,125",
+                  "피해자 테스트 후 토큰: 이영희 60 · 김철수 10,125",
+                  {"victim": p2.inner_text("#myTokens"), "attacker": p1.inner_text("#myTokens")})
+            p2.screenshot(path=str(SHOTS / "05d_stolen_victim.png"))
+            p2.wait_for_function("() => document.getElementById('stolenAlert').classList.contains('hidden')", timeout=6000)
+            stolen_elapsed = time.time() - stolen_t0
+            check(2.2 <= stolen_elapsed <= 4.8, f"피해자 털림 경고가 약 2.8초 후 자동 해제 (측정 {stolen_elapsed:.2f}s)", stolen_elapsed)
+            check(p2.evaluate("!document.getElementById('cabinet').classList.contains('is-stolen') && !document.getElementById('machine').classList.contains('is-stolen') && !document.querySelector('.pcard[data-seat=\"1\"]').classList.contains('is-stolen')"),
+                  "피해자 is-stolen 셰이크·카드 강조 자동 해제")
             ctx2.close()
 
             # --- 게임 오버 & 우승: 내 토큰 5 → 미스 스핀 → 0 → GAME OVER, 마지막 생존 한지민 우승
@@ -688,6 +762,12 @@ def main():
             ok1, ok2 = spin_pick(p3, "이", "영", [0.0, 0.0])
             check(ok1 and ok2, "봇 뺏기 스핀: 타이밍으로 「이」「영」 선택")
             p3.wait_for_function("() => document.getElementById('resultBanner').textContent.includes('뺏기')", timeout=8000)
+            solo_toast = p3.inner_text("#stealToast") if p3.is_visible("#stealToast") else ""
+            check("😈" in solo_toast and "이영희" in solo_toast and "+20 🐯 강탈!" in solo_toast,
+                  "봇 뺏기에서도 강탈 배지 표시", solo_toast)
+            p3.click("#stealToast")
+            p3.wait_for_function("() => document.getElementById('stealToast').classList.contains('hidden')", timeout=1500)
+            check(True, "강탈 배지를 탭하면 즉시 닫힘")
             check(p3.inner_text("#myTokens").strip() == "115", "봇 이영희에게서 뺏기 → 내 토큰 115")
             e_card = p3.text_content('.pcard[data-seat="2"]')
             check("80" in e_card, "봇 이영희 100→80", e_card)
@@ -820,12 +900,14 @@ def main():
             man = http_json("/manifest.webmanifest")
             check(man.get("name", "").startswith("🐯 TIGER SLOT") and len(man.get("icons", [])) == 3, "매니페스트 이름·아이콘 3종")
             sw_txt = urllib.request.urlopen(BASE + "/sw.js", timeout=5).read().decode("utf-8")
-            check("const VERSION = 'v7'" in sw_txt and "tiger-slot-' + VERSION" in sw_txt, "서비스워커 캐시 버전 v7")
+            check("const VERSION = 'v8'" in sw_txt and "tiger-slot-' + VERSION" in sw_txt, "서비스워커 캐시 버전 v8")
             html_txt = urllib.request.urlopen(BASE + "/", timeout=5).read().decode("utf-8")
             check("requestAnimationFrame(drumFrame)" in html_txt and "translate3d(0, " in html_txt, "배포본 index.html에 rAF 연속 드럼 스트립 코드 포함")
             check("REEL1_STEP_MS = 580, REEL2_STEP_MS = 400, REEL3_STEP_MS = 85" in html_txt, "배포본 index.html 속도 상수 580/400/85")
             check("@keyframes jackpotShake" in html_txt and "AudioContext" in html_txt and "fxCanvas" in html_txt and "rivalJackpotAlert" in html_txt and "navigator.vibrate([80, 40, 120, 40, 200])" in html_txt,
                   "배포본 index.html에 잭팟 셰이크·Web Audio·코인 캔버스·상대 경고·진동 코드 포함")
+            check("@keyframes stolenShake" in html_txt and "@keyframes stealCabinetGlow" in html_txt and "stealVictimFlash" in html_txt and "stolenAlert" in html_txt and "stealToast" in html_txt and "is-steal" in html_txt and "is-stolen" in html_txt and "navigator.vibrate([45, 30, 75])" in html_txt and "navigator.vibrate([60, 40, 60])" in html_txt and "stolen()" in html_txt,
+                  "배포본 index.html에 뺏기·털림 연출(네온 플래시·강탈 배지·화면 틴트·셰이크·진동·전용 사운드) 코드 포함")
             ctx4 = new_mobile_ctx()
             p4 = ctx4.new_page()
             p4.goto(f"{BASE}/?room=pwa_check", wait_until="domcontentloaded")

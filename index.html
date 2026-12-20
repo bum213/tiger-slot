@@ -1044,6 +1044,189 @@
       text-shadow: 0 1px 0 rgba(255, 255, 255, .45);
     }
 
+    /* ============================================================ STEAL / STOLEN FX */
+    /* 공격자: 떠오르는 강탈 배지 (캐비닛 위 오버레이, SPIN 버튼 비가림·탭 즉시 닫힘) */
+    .steal-toast {
+      position: absolute; left: 50%; top: 37%; z-index: 20;
+      transform: translate(-50%, -50%) rotate(-3deg);
+      pointer-events: auto; cursor: pointer; user-select: none; -webkit-user-select: none;
+      max-width: 92%; padding: 9px 18px 10px; border-radius: 999px; white-space: nowrap;
+      font-size: clamp(15px, 4.6vw, 20px); line-height: 1.2; font-weight: 900; letter-spacing: -.02em; color: #F7F3FF;
+      background: linear-gradient(100deg, #4520B8 0%, #7A3CFF 30%, #00CFFF 70%, #8B5CFF 100%);
+      border: 2px solid #D6FAFF;
+      box-shadow: 0 0 0 2px rgba(9, 13, 22, .72), 0 0 26px rgba(0, 229, 255, .7), 0 0 54px rgba(139, 92, 255, .55), 0 12px 30px rgba(0, 0, 0, .6);
+      text-shadow: 0 2px 0 rgba(20, 8, 60, .85), 0 0 12px rgba(255, 255, 255, .4);
+      animation: stealToastIn .26s cubic-bezier(.2, 1.6, .4, 1) both, stealToastPulse .42s ease-in-out .26s 2 alternate;
+    }
+    .steal-toast b { color: #FFFFFF; font-weight: 900; }
+    @keyframes stealToastIn { from { opacity: 0; transform: translate(-50%, -50%) rotate(-8deg) scale(.55); } to { opacity: 1; transform: translate(-50%, -50%) rotate(-3deg) scale(1); } }
+    @keyframes stealToastPulse { from { filter: brightness(1); } to { filter: brightness(1.2); } }
+
+    /* 공격자: 캐비닛·릴 프레임 바이올렛/시안 네온 플래시 (~1.5s) */
+    .machine.is-steal { animation: stealShake .42s cubic-bezier(.36, .07, .19, .97) both; }
+    .cabinet.is-steal {
+      border-color: rgba(111, 242, 255, .96);
+      animation: stealCabinetGlow .3s ease-in-out infinite alternate;
+    }
+    .cabinet.is-steal::before {
+      background: linear-gradient(115deg, #E9FBFF 0%, #00E5FF 24%, #8B5CFF 50%, #C3B0FF 68%, #00E5FF 84%, #6FF2FF 100%);
+      background-size: 260% 100%;
+      animation: stealTrimChase .5s linear infinite;
+    }
+    .cabinet.is-steal .marquee {
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, .26) 0%, rgba(255, 255, 255, 0) 28%),
+        linear-gradient(180deg, #2B1E6E 0%, #151544 46%, #0B1230 100%);
+      border-color: rgba(160, 235, 255, .95);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, .45), inset 0 -3px 8px rgba(0, 0, 0, .55), 0 0 32px rgba(0, 229, 255, .66), 0 0 62px rgba(139, 92, 255, .45);
+      animation: stealMarquee .24s ease-in-out infinite alternate;
+    }
+    .cabinet.is-steal .marquee::before { background: radial-gradient(ellipse at 50% 50%, rgba(111, 242, 255, .58), transparent 66%); }
+    .cabinet.is-steal .mq-title { color: #F2FDFF; text-shadow: 0 0 18px rgba(0, 229, 255, .95), 0 0 34px rgba(139, 92, 255, .72), 0 2px 0 rgba(0, 0, 0, .72); }
+    .cabinet.is-steal .mq-jack { color: #120A3A; background: linear-gradient(90deg, #9FF6FF 0%, #C3B0FF 50%, #9FF6FF 100%); border-color: #E7FCFF; text-shadow: none; box-shadow: 0 0 18px rgba(0, 229, 255, .75); }
+    .cabinet.is-steal .mq-lights i { background: #D9FBFF; box-shadow: 0 0 14px #00E5FF, 0 0 26px #8B5CFF; animation: jackpotBulb .18s steps(2) infinite; }
+    .cabinet.is-steal .mq-lights i:nth-child(2) { animation-delay: .06s; background: #C3B0FF; box-shadow: 0 0 14px #8B5CFF, 0 0 24px #00E5FF; }
+    .cabinet.is-steal .mq-lights i:nth-child(3) { animation-delay: .12s; }
+    .cabinet.is-steal .reels-bezel {
+      border-color: rgba(111, 242, 255, .9);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, .32), inset 0 -1px 0 rgba(0, 0, 0, .7), 0 0 28px rgba(0, 229, 255, .55), 0 0 56px rgba(139, 92, 255, .35), 0 10px 26px rgba(0, 0, 0, .58);
+    }
+    .cabinet.is-steal .payline-line {
+      background: linear-gradient(90deg, transparent 0%, #6FF2FF 14%, #8B5CFF 50%, #6FF2FF 86%, transparent 100%);
+      box-shadow: 0 0 14px #00E5FF, 0 0 22px rgba(139, 92, 255, .7);
+    }
+    .cabinet.is-steal .reel { border-color: rgba(150, 235, 255, .95); animation: stealReel .26s ease-in-out infinite alternate; }
+    .cabinet.is-steal #reel2 { animation-delay: .08s; }
+    .cabinet.is-steal #reel3 { animation-delay: .16s; }
+    .cabinet.is-steal .reel-symbol { color: #F0FDFF; text-shadow: 0 0 22px rgba(0, 229, 255, .95), 0 0 40px rgba(139, 92, 255, .72), 0 2px 0 rgba(0, 0, 0, .66); }
+    @keyframes stealShake {
+      0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+      22% { transform: translate3d(-4px, 1px, 0) rotate(-.32deg); }
+      48% { transform: translate3d(4px, -1px, 0) rotate(.32deg); }
+      72% { transform: translate3d(-2px, 1px, 0) rotate(-.18deg); }
+    }
+    @keyframes stealCabinetGlow {
+      0% { box-shadow: inset 0 2px 0 rgba(255, 255, 255, .2), inset 0 -2px 0 rgba(0, 0, 0, .65), 0 0 28px rgba(0, 229, 255, .45), 0 0 54px rgba(139, 92, 255, .22), 0 24px 54px rgba(0, 0, 0, .62); }
+      100% { box-shadow: inset 0 2px 0 rgba(230, 252, 255, .55), inset 0 -2px 0 rgba(0, 0, 0, .65), 0 0 50px rgba(0, 229, 255, .85), 0 0 88px rgba(139, 92, 255, .5), 0 24px 54px rgba(0, 0, 0, .62); }
+    }
+    @keyframes stealTrimChase { 0% { background-position: 0% 50%; } 100% { background-position: 260% 50%; } }
+    @keyframes stealMarquee { 0% { filter: brightness(1); } 100% { filter: brightness(1.26); } }
+    @keyframes stealReel {
+      0% { box-shadow: 0 0 0 1px rgba(111, 242, 255, .35), 0 0 12px rgba(0, 229, 255, .4), inset 0 0 16px rgba(139, 92, 255, .14), 0 4px 12px rgba(0, 0, 0, .6); }
+      100% { box-shadow: 0 0 0 1px rgba(195, 176, 255, .7), 0 0 28px rgba(0, 229, 255, .8), inset 0 0 24px rgba(139, 92, 255, .36), 0 4px 12px rgba(0, 0, 0, .6); }
+    }
+
+    /* 리더보드 강탈 팝: 공격자 +20 강조 · 피해자 -20 흔들림 */
+    .pcard.steal-gain {
+      border-color: rgba(0, 229, 255, .92);
+      box-shadow: 0 0 0 1px rgba(0, 229, 255, .36), 0 0 24px rgba(0, 229, 255, .42), 0 6px 16px rgba(0, 0, 0, .35);
+      animation: cardStealGain .62s cubic-bezier(.2, 1.5, .4, 1);
+    }
+    .pcard.steal-loss {
+      border-color: rgba(255, 46, 84, .95);
+      box-shadow: 0 0 0 1px rgba(255, 46, 84, .42), 0 0 24px rgba(255, 46, 84, .5), 0 6px 16px rgba(0, 0, 0, .35);
+      animation: cardStealLoss .62s cubic-bezier(.2, 1.5, .4, 1);
+    }
+    .pcard.steal-gain .p-delta.plus {
+      font-size: 10.5px; padding: 3px 8px; color: #04191E;
+      background: linear-gradient(90deg, #6FF2FF 0%, #00E5FF 100%);
+      box-shadow: 0 0 0 2px #101625, 0 0 16px rgba(0, 229, 255, .75);
+      animation: deltaStealGain .7s cubic-bezier(.2, 1.7, .4, 1) both;
+    }
+    .pcard.steal-loss .p-delta.minus {
+      font-size: 10.5px; padding: 3px 8px; color: #FFFFFF;
+      background: linear-gradient(90deg, #FF2E54 0%, #FF6B4A 100%);
+      box-shadow: 0 0 0 2px #101625, 0 0 16px rgba(255, 46, 84, .75);
+      animation: deltaStealLoss .7s cubic-bezier(.2, 1.7, .4, 1) both;
+    }
+    .pcard.is-stolen {
+      border-color: rgba(255, 46, 84, .96);
+      box-shadow: 0 0 0 1px rgba(255, 46, 84, .44), 0 0 24px rgba(255, 46, 84, .52), 0 6px 16px rgba(0, 0, 0, .35);
+      animation: cardStolen .56s cubic-bezier(.36, .07, .19, .97);
+    }
+    @keyframes cardStealGain { 0% { transform: scale(.92); } 45% { transform: scale(1.07); } 100% { transform: scale(1); } }
+    @keyframes cardStealLoss {
+      0% { transform: translateX(0); } 20% { transform: translateX(-4px) rotate(-1.4deg); }
+      40% { transform: translateX(4px) rotate(1.4deg); } 60% { transform: translateX(-3px) rotate(-1deg); }
+      80% { transform: translateX(2px); } 100% { transform: translateX(0); }
+    }
+    @keyframes deltaStealGain { 0% { transform: scale(2.2); opacity: 0; } 55% { transform: scale(1.12); opacity: 1; } 100% { transform: scale(1); opacity: 1; } }
+    @keyframes deltaStealLoss { 0% { transform: scale(2.2) rotate(-10deg); opacity: 0; } 55% { transform: scale(1.12) rotate(4deg); opacity: 1; } 100% { transform: scale(1) rotate(0); opacity: 1; } }
+    @keyframes cardStolen {
+      0%, 100% { transform: translateX(0); } 15% { transform: translateX(-5px) rotate(-1deg); }
+      35% { transform: translateX(5px) rotate(1deg); } 55% { transform: translateX(-3px); } 75% { transform: translateX(2px); }
+    }
+
+    /* 피해자: 붉은 화면 틴트·가장자리 비네트 */
+    .steal-victim-flash {
+      position: fixed; inset: 0; z-index: 56; pointer-events: none; opacity: 0;
+      background:
+        radial-gradient(ellipse 72% 64% at 50% 46%, transparent 36%, rgba(255, 46, 84, .36) 72%, rgba(170, 8, 38, .74) 100%),
+        linear-gradient(180deg, rgba(255, 46, 84, .16), rgba(255, 46, 84, .04));
+    }
+    .steal-victim-flash.flash { animation: stealVictimFlashAnim 1.15s ease-out both; }
+    @keyframes stealVictimFlashAnim { 0% { opacity: 0; } 9% { opacity: 1; } 28% { opacity: .5; } 42% { opacity: .9; } 100% { opacity: 0; } }
+
+    /* 피해자: 캐비닛·릴 크림슨 셰이크 */
+    .machine.is-stolen { animation: stolenShake .52s cubic-bezier(.36, .07, .19, .97) both; }
+    .cabinet.is-stolen {
+      border-color: rgba(255, 92, 119, .95);
+      animation: stolenCabinetGlow .4s ease-in-out infinite alternate;
+    }
+    .cabinet.is-stolen::before {
+      background: linear-gradient(115deg, #FFD0D8 0%, #FF2E54 26%, #8F0F2B 50%, #FF5C77 74%, #FF2E54 100%);
+      background-size: 240% 100%;
+      animation: stolenTrimChase .7s linear infinite;
+    }
+    .cabinet.is-stolen .marquee {
+      background:
+        linear-gradient(180deg, rgba(255, 255, 255, .24) 0%, rgba(255, 255, 255, 0) 28%),
+        linear-gradient(180deg, #6E1020 0%, #3B0C18 44%, #1E0810 100%);
+      border-color: rgba(255, 130, 152, .95);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, .4), inset 0 -3px 8px rgba(0, 0, 0, .55), 0 0 32px rgba(255, 46, 84, .66), 0 0 56px rgba(143, 15, 43, .5);
+    }
+    .cabinet.is-stolen .reels-bezel {
+      border-color: rgba(255, 92, 119, .9);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, .3), inset 0 -1px 0 rgba(0, 0, 0, .7), 0 0 28px rgba(255, 46, 84, .55), 0 0 52px rgba(143, 15, 43, .4), 0 10px 26px rgba(0, 0, 0, .58);
+    }
+    .cabinet.is-stolen .reel { border-color: rgba(255, 122, 146, .95); animation: stolenReel .3s ease-in-out infinite alternate; }
+    .cabinet.is-stolen .reel-symbol { color: #FFD1DA; text-shadow: 0 0 20px rgba(255, 46, 84, .9), 0 0 36px rgba(255, 107, 74, .55), 0 2px 0 rgba(0, 0, 0, .66); }
+    .cabinet.is-stolen .payline-line {
+      background: linear-gradient(90deg, transparent 0%, #FF5C77 14%, #FF2E54 50%, #FF5C77 86%, transparent 100%);
+      box-shadow: 0 0 14px #FF2E54, 0 0 22px rgba(143, 15, 43, .8);
+    }
+    @keyframes stolenShake {
+      0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+      14% { transform: translate3d(-6px, 2px, 0) rotate(-.55deg); }
+      30% { transform: translate3d(6px, -2px, 0) rotate(.55deg); }
+      46% { transform: translate3d(-5px, 2px, 0) rotate(-.42deg); }
+      62% { transform: translate3d(4px, -1px, 0) rotate(.32deg); }
+      80% { transform: translate3d(-2px, 1px, 0) rotate(-.16deg); }
+    }
+    @keyframes stolenCabinetGlow {
+      0% { box-shadow: inset 0 2px 0 rgba(255, 255, 255, .2), inset 0 -2px 0 rgba(0, 0, 0, .65), 0 0 28px rgba(255, 46, 84, .42), 0 0 54px rgba(143, 15, 43, .25), 0 24px 54px rgba(0, 0, 0, .62); }
+      100% { box-shadow: inset 0 2px 0 rgba(255, 210, 218, .5), inset 0 -2px 0 rgba(0, 0, 0, .65), 0 0 50px rgba(255, 46, 84, .82), 0 0 86px rgba(143, 15, 43, .55), 0 24px 54px rgba(0, 0, 0, .62); }
+    }
+    @keyframes stolenTrimChase { 0% { background-position: 0% 50%; } 100% { background-position: 240% 50%; } }
+    @keyframes stolenReel {
+      0% { box-shadow: 0 0 0 1px rgba(255, 92, 119, .35), 0 0 12px rgba(255, 46, 84, .4), inset 0 0 16px rgba(143, 15, 43, .16), 0 4px 12px rgba(0, 0, 0, .6); }
+      100% { box-shadow: 0 0 0 1px rgba(255, 130, 152, .7), 0 0 28px rgba(255, 46, 84, .8), inset 0 0 24px rgba(143, 15, 43, .36), 0 4px 12px rgba(0, 0, 0, .6); }
+    }
+
+    /* 피해자: 화면 상단 털림 경고 배너 */
+    .stolen-alert {
+      position: fixed; left: 50%; top: calc(12px + env(safe-area-inset-top, 0px)); transform: translateX(-50%);
+      z-index: 76; width: min(94vw, 580px); padding: 13px 16px; border-radius: 16px; text-align: center;
+      font-size: clamp(15px, 4.6vw, 21px); line-height: 1.3; font-weight: 900; letter-spacing: -.02em; color: #FFF3F6;
+      background: linear-gradient(100deg, #8F0F2B 0%, #FF2E54 38%, #FF6B4A 72%, #B00E32 100%);
+      border: 2px solid #FFD1DA; box-shadow: 0 0 34px rgba(255, 46, 84, .85), 0 0 76px rgba(255, 46, 84, .45), 0 14px 34px rgba(0, 0, 0, .58);
+      animation: stolenAlertIn .3s cubic-bezier(.2, 1.5, .4, 1) both, stolenAlertPulse .5s ease-in-out infinite .38s;
+      text-shadow: 0 2px 0 rgba(90, 6, 24, .85), 0 0 14px rgba(255, 255, 255, .28);
+      cursor: pointer;
+    }
+    @keyframes stolenAlertIn { from { opacity: 0; transform: translate(-50%, -22px) scale(.84) rotate(-1.5deg); } to { opacity: 1; transform: translate(-50%, 0) scale(1) rotate(0deg); } }
+    @keyframes stolenAlertPulse { 0%, 100% { filter: brightness(1); transform: translateX(-50%) scale(1); } 50% { filter: brightness(1.16); transform: translateX(-50%) scale(1.025); } }
+
     @keyframes jackpotShake {
       0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
       10% { transform: translate3d(-7px, 3px, 0) rotate(-.7deg); }
@@ -1208,6 +1391,7 @@
             </div>
 
             <div id="resultBanner" class="banner" role="status" aria-live="polite">SPIN을 눌러 시작! (-5 🐯)</div>
+            <div id="stealToast" class="steal-toast hidden" role="status" aria-live="polite"></div>
 
             <div class="deck">
               <div class="deck-surface">
@@ -1290,6 +1474,7 @@
   </div>
 
   <div id="goldFlash" class="gold-flash" aria-hidden="true"></div>
+  <div id="stealVictimFlash" class="steal-victim-flash" aria-hidden="true"></div>
   <canvas id="fxCanvas" class="fx-canvas" data-active="0" data-frames="0" aria-hidden="true"></canvas>
 
   <div id="jackpotOverlay" class="jackpot-overlay hidden" role="dialog" aria-modal="false" aria-label="잭팟 축하">
@@ -1304,6 +1489,7 @@
   </div>
 
   <div id="rivalJackpotAlert" class="rival-jackpot-alert hidden" role="status" aria-live="assertive"></div>
+  <div id="stolenAlert" class="stolen-alert hidden" role="status" aria-live="assertive"></div>
 
   <div id="toast" class="toast hidden"></div>
 
@@ -1405,6 +1591,28 @@
         tone(base * 1.47, 0.065, { type: 'sine', gain: gain * 0.62, delay: delay + 0.01 });
         tone(base * 2.08, 0.045, { type: 'sine', gain: gain * 0.35, delay: delay + 0.02 });
       }
+      function noiseBurst(dur, gain, o) {
+        // 필터로 훑는 노이즈 한 줄기 — 스우시(낚아채기)·둔탁한 충격에 공기감을 더합니다.
+        if (!on || !unlocked) return;
+        const a = ctx(); if (!a || !master) return;
+        o = o || {};
+        const t0 = a.currentTime + (o.delay || 0);
+        const len = Math.max(1, Math.floor(a.sampleRate * dur));
+        const buf = a.createBuffer(1, len, a.sampleRate);
+        const d = buf.getChannelData(0);
+        for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * (1 - i / len);
+        const src = a.createBufferSource(); src.buffer = buf;
+        const f = a.createBiquadFilter(); f.type = o.filter || 'bandpass';
+        f.frequency.setValueAtTime(Math.max(40, o.from || 800), t0);
+        if (o.to) f.frequency.exponentialRampToValueAtTime(Math.max(60, o.to), t0 + dur);
+        f.Q.value = o.q == null ? 1.2 : o.q;
+        const g = a.createGain();
+        const vol = Math.max(0.0002, Math.min(0.3, gain == null ? 0.12 : gain));
+        g.gain.setValueAtTime(vol, t0);
+        g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+        src.connect(f); f.connect(g); g.connect(master);
+        src.start(t0); src.stop(t0 + dur + 0.03);
+      }
       const sfx = {
         tick() { tone(1250, 0.018, { type: 'square', gain: 0.018 }); },
         spinClick() {
@@ -1422,12 +1630,30 @@
           tone(1760, 0.32, { type: 'sine', gain: 0.065, delay: 0.22 });
         },
         steal() {
-          tone(1568, 0.08, { type: 'triangle', gain: 0.14 });
-          tone(2093, 0.12, { type: 'triangle', gain: 0.13, delay: 0.06 });
-          tone(2637, 0.18, { type: 'sine', gain: 0.07, delay: 0.12 });
-          tone(784, 0.2, { type: 'triangle', gain: 0.1, delay: 0.16 });
+          // "snatch + coin catch": 펀치 베이스 + 위로 훑는 금속성 스우시 + 날카로운 낚아채기 + 동전 캐치 3연타 + 승리 태그
+          tone(150, 0.15, { type: 'sine', gain: 0.24, to: 46 });
+          tone(300, 0.11, { type: 'sawtooth', gain: 0.10, to: 1900 });
+          noiseBurst(0.16, 0.11, { delay: 0.01, filter: 'bandpass', from: 700, to: 4200, q: 1.4 });
+          tone(2200, 0.06, { type: 'square', gain: 0.075, to: 520, delay: 0.1 });
+          coinClink(2960, 0.085, 0.15);
+          coinClink(2637, 0.08, 0.21);
+          coinClink(3136, 0.075, 0.27);
+          tone(1318.51, 0.14, { type: 'triangle', gain: 0.12, delay: 0.31 });
+          tone(1760, 0.22, { type: 'triangle', gain: 0.12, delay: 0.38 });
+          tone(2637, 0.24, { type: 'sine', gain: 0.05, delay: 0.41 });
         },
         coin() { this.steal(); },
+        stolen() {
+          // "ouch + coin drop": 주저앉는 2음 아우치 + 둔탁한 쿵 + 점점 낮아지며 떨어지는 동전 짤랑
+          tone(740, 0.16, { type: 'triangle', gain: 0.13, to: 420 });
+          tone(520, 0.22, { type: 'sawtooth', gain: 0.10, to: 200, delay: 0.14 });
+          tone(130, 0.22, { type: 'sine', gain: 0.2, to: 52, delay: 0.03 });
+          noiseBurst(0.1, 0.06, { delay: 0.02, filter: 'lowpass', from: 900, to: 300, q: 0.7 });
+          coinClink(2100, 0.06, 0.2);
+          coinClink(1680, 0.055, 0.29);
+          coinClink(1320, 0.05, 0.38);
+          coinClink(1040, 0.045, 0.48);
+        },
         jackpot() {
           // 승리의 메이저 코드 아르페지오 + 1.4초 카운트업과 동기화된 동전 쏟아짐
           const notes = [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98, 2093.0];
@@ -1697,6 +1923,13 @@
       jackpotTimer: null,
       jackpotCountRaf: null,
       rivalTimer: null,
+      stealTimer: null,
+      stealToastTimer: null,
+      stealFx: null,
+      stolenTimer: null,
+      stolenAlertTimer: null,
+      stolenUntil: 0,
+      victimFlashTimer: null,
       tensionKey: '',
     };
 
@@ -1812,6 +2045,137 @@
       else showRivalJackpot(name, amount);
     }
 
+    /* ============================================================ 뺏기·털림 연출 */
+    function playerNameBySeat(seat) {
+      const room = S.data && S.data.room;
+      if (room && Array.isArray(room.players)) {
+        const pl = room.players.find(function (p) { return p.seat === seat; });
+        if (pl && pl.name) return pl.name;
+      }
+      return '';
+    }
+
+    function dismissStealToast() {
+      clearTimeout(S.stealToastTimer);
+      S.stealToastTimer = null;
+      const el = $('stealToast');
+      if (el) el.classList.add('hidden');
+    }
+
+    function showStealToast(victimName, amount) {
+      const el = $('stealToast');
+      if (!el) return;
+      el.innerHTML = '😈 <b>' + esc(victimName || '상대') + '</b> → +' + fmt(amount) + ' 🐯 강탈!';
+      el.classList.remove('hidden');
+      el.style.animation = 'none';
+      void el.offsetWidth;
+      el.style.animation = '';
+      clearTimeout(S.stealToastTimer);
+      S.stealToastTimer = setTimeout(dismissStealToast, 1600);
+    }
+
+    function dismissStealFx() {
+      clearTimeout(S.stealTimer);
+      S.stealTimer = null;
+      S.stealFx = null;
+      const m = $('machine');
+      if (m) m.classList.remove('is-steal');
+      const cab = $('cabinet');
+      if (cab) cab.classList.remove('is-steal');
+      document.querySelectorAll('.pcard.steal-gain, .pcard.steal-loss').forEach(function (el) {
+        el.classList.remove('steal-gain', 'steal-loss');
+      });
+    }
+
+    function showStealAttackerFx(attackerSeat, victimSeat, victimName, amount) {
+      // 1) 캐비닛·릴 프레임 바이올렛/시안 네온 플래시 (~1.5s)
+      clearTimeout(S.stealTimer);
+      const cab = $('cabinet');
+      if (cab) { cab.classList.remove('is-steal'); void cab.offsetWidth; cab.classList.add('is-steal'); }
+      const m = $('machine');
+      if (m) { m.classList.remove('is-steal'); void m.offsetWidth; m.classList.add('is-steal'); }
+      S.stealFx = { attackerSeat: attackerSeat, victimSeat: victimSeat, at: nowMs() };
+      // 2) 캐비닛 위 떠오르는 강탈 배지 (~1.6s, 탭 즉시 닫힘, SPIN 비가림)
+      showStealToast(victimName, amount);
+      // 3) 리더보드 강조는 이 직후 render() 가 S.stealFx 를 보고 카드에 steal-gain/steal-loss 를 붙입니다.
+      try { if (navigator.vibrate) navigator.vibrate([45, 30, 75]); } catch (e) { /* vibrate unsupported */ }
+      Sound.sfx.steal();
+      S.stealTimer = setTimeout(dismissStealFx, 1500);
+    }
+
+    function dismissStolenAlert() {
+      clearTimeout(S.stolenAlertTimer);
+      S.stolenAlertTimer = null;
+      const el = $('stolenAlert');
+      if (el) el.classList.add('hidden');
+    }
+
+    function dismissStolenFx() {
+      clearTimeout(S.stolenTimer);
+      S.stolenTimer = null;
+      S.stolenUntil = 0;
+      const m = $('machine');
+      if (m) m.classList.remove('is-stolen');
+      const cab = $('cabinet');
+      if (cab) cab.classList.remove('is-stolen');
+      document.querySelectorAll('.pcard.is-stolen').forEach(function (el) { el.classList.remove('is-stolen'); });
+    }
+
+    function triggerStealVictimFlash() {
+      const el = $('stealVictimFlash');
+      if (!el) return;
+      el.classList.remove('flash');
+      void el.offsetWidth;
+      el.classList.add('flash');
+      clearTimeout(S.victimFlashTimer);
+      S.victimFlashTimer = setTimeout(function () { el.classList.remove('flash'); S.victimFlashTimer = null; }, 1250);
+    }
+
+    function showStolenVictimFx(attackerName, amount) {
+      // 화면 상단 경고 배너 (~2.8s 자동 해제, 탭 즉시 닫힘)
+      const el = $('stolenAlert');
+      if (el) {
+        el.textContent = '😱 ' + (attackerName || '상대') + '한테 ' + fmt(amount) + ' 🐯 털렸어요!!';
+        el.classList.add('hidden');
+        void el.offsetWidth;
+        el.classList.remove('hidden');
+      }
+      // 붉은 화면 틴트 + 캐비닛·내 카드 셰이크 (is-stolen)
+      triggerStealVictimFlash();
+      dismissStolenFx();
+      const cab = $('cabinet');
+      if (cab) { cab.classList.remove('is-stolen'); void cab.offsetWidth; cab.classList.add('is-stolen'); }
+      const m = $('machine');
+      if (m) { m.classList.remove('is-stolen'); void m.offsetWidth; m.classList.add('is-stolen'); }
+      S.stolenUntil = nowMs() + 1900;
+      try { if (navigator.vibrate) navigator.vibrate([60, 40, 60]); } catch (e) { /* vibrate unsupported */ }
+      Sound.sfx.stolen();
+      S.stolenTimer = setTimeout(dismissStolenFx, 1900);
+      clearTimeout(S.stolenAlertTimer);
+      S.stolenAlertTimer = setTimeout(dismissStolenAlert, 2800);
+    }
+
+    function handleStealLog(e) {
+      const you = S.data && S.data.you;
+      if (!you) return;
+      const amount = Math.max(0, Number(e.amount) || STEAL_AMOUNT);
+      if (e.seat === you.seat) {
+        let victimName = playerNameBySeat(e.targetSeat);
+        if (!victimName) {
+          const m = /^😈\s*\S+\s*→\s*(\S+)/.exec(e.text || '');
+          victimName = m ? m[1] : '상대';
+        }
+        showStealAttackerFx(e.seat, e.targetSeat, victimName, amount);
+      } else if (e.targetSeat === you.seat) {
+        let attackerName = playerNameBySeat(e.seat);
+        if (!attackerName) {
+          const m = /^😈\s*(\S+)\s*→/.exec(e.text || '');
+          attackerName = m ? m[1] : '상대';
+        }
+        showStolenVictimFx(attackerName, amount);
+      }
+    }
+
     function maybePlayTensionChime(room, you, spin) {
       if (!spin || spin.done || spin.step !== 3) { S.tensionKey = ''; return; }
       const prefix = String(spin.r1 || '') + String(spin.r2 || '');
@@ -1904,6 +2268,7 @@
       for (const e of fresh) {
         S.logSeen.add(e.id);
         if (e.type === 'jackpot') handleJackpotLog(e);
+        else if (e.type === 'steal') handleStealLog(e);
         playLogSound(e);
       }
       if (S.logSeen.size > 600) {
@@ -1918,7 +2283,12 @@
       switch (e.type) {
         case 'start': Sound.sfx.start(); break;
         case 'stop': if (!you || e.seat !== you.seat) Sound.sfx.clack(); break;
-        case 'steal': Sound.sfx.steal(); break;
+        case 'steal': {
+          const you = S.data && S.data.you;
+          if (you && (e.seat === you.seat || e.targetSeat === you.seat)) break; // 공격자/피해자 전용 사운드는 handleStealLog 가 재생
+          Sound.sfx.steal();
+          break;
+        }
         case 'jackpot': break; // own/rival jackpot handler가 팡파레·동전·사이렌을 재생합니다.
         case 'gameover': Sound.sfx.gameover(); break;
         case 'winner': Sound.sfx.win(); break;
@@ -2301,6 +2671,8 @@
       maybePlayTensionChime(room, you, spin);
 
       // ---- leaderboard
+      const stealFxActive = !!(S.stealFx && (nowMs() - S.stealFx.at) < 1500);
+      const stolenActive = !!(S.stolenUntil && nowMs() < S.stolenUntil);
       const sorted = room.players.slice().sort(function (a, b) { return (b.tokens - a.tokens) || (a.seat - b.seat); });
       $('cards').innerHTML = sorted.map(function (p, i) {
         const medal = ['🥇', '🥈', '🥉'][i] || String(i + 1);
@@ -2319,7 +2691,10 @@
           const dtxt = p.lastDelta > 0 ? '+' + fmt(p.lastDelta) : fmt(p.lastDelta);
           deltaHtml = '<span class="p-delta ' + dcls + '">' + dtxt + '</span>';
         }
-        return '<div class="pcard ' + p.status + (isMe ? ' me' : '') + (p.isBot ? ' bot' : '') + '" data-seat="' + p.seat + '">' +
+        const gainCls = (stealFxActive && S.stealFx.attackerSeat === p.seat) ? ' steal-gain' : '';
+        const lossCls = (stealFxActive && S.stealFx.victimSeat === p.seat) ? ' steal-loss' : '';
+        const stolenCls = (stolenActive && isMe) ? ' is-stolen' : '';
+        return '<div class="pcard ' + p.status + (isMe ? ' me' : '') + (p.isBot ? ' bot' : '') + gainCls + lossCls + stolenCls + '" data-seat="' + p.seat + '">' +
           '<div class="p-rank">' + medal + '</div>' +
           '<div class="p-name">' + cs + '</div>' +
           '<div class="p-tags">' + (p.isBot ? '<span class="p-bot" title="테스트 봇">🤖</span>' : '') + (p.spinning ? '<span class="p-spin on">🎰</span>' : '') + badge + '</div>' +
@@ -2573,6 +2948,14 @@
       updateTick(false);
       dismissJackpotCelebration();
       dismissRivalJackpot();
+      dismissStealFx();
+      dismissStealToast();
+      dismissStolenFx();
+      dismissStolenAlert();
+      clearTimeout(S.victimFlashTimer);
+      S.victimFlashTimer = null;
+      const vf = $('stealVictimFlash');
+      if (vf) vf.classList.remove('flash');
       S.tensionKey = '';
       Modal.close('endedModal');
     }
@@ -2656,6 +3039,8 @@
       });
       $('jackpotOverlay').addEventListener('click', dismissJackpotCelebration);
       $('rivalJackpotAlert').addEventListener('click', dismissRivalJackpot);
+      $('stealToast').addEventListener('click', dismissStealToast);
+      $('stolenAlert').addEventListener('click', dismissStolenAlert);
 
       $('btnReset').addEventListener('click', function () {
         openConfirm('🔄 새 게임을 준비할까요?\n봇은 제거되고 모두 대기실로 돌아갑니다.', function () { act('reset'); });
