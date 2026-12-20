@@ -16,7 +16,7 @@ function near(actual, expect, tol, name) {
   ok(Math.abs(actual - expect) <= tol, name, { actual: Number(actual.toFixed(4)), expect, tol });
 }
 function mkPlayer(seat, name, extra) {
-  return Object.assign({ seat, name, isBot: false, ready: true, tokens: 100000, status: 'playing', spin: null }, extra || {});
+  return Object.assign({ seat, name, isBot: false, ready: true, tokens: 500000, status: 'playing', spin: null }, extra || {});
 }
 
 const N = 120000;
@@ -76,17 +76,17 @@ console.log('■ pickReel2 짝 완성 확률 (P_PAIR_COMPLETE=0.4 + 균등 보�
   near(matched / N, expected, 0.012, '1·2번 슬롯이 누군가의 앞 2글자와 일치할 확률 = 0.4 + 0.6×보정 (' + expected.toFixed(3) + ')');
 }
 
-console.log('■ 규칙 상수 — 원화 경제: 시작 100,000 · SPIN 5,000 · 잭팟 1,000,000 · 뺏기 200,000 · WIN 10,000,000');
-ok(I.START_TOKENS === 100000, 'START_TOKENS = 100000 (10만원)');
+console.log('■ 규칙 상수 — 원화 경제 v3: 시작 500,000 · SPIN 5,000 · 잭팟 2,000,000 · 뺏기 200,000 · WIN 10,000,000');
+ok(I.START_TOKENS === 500000, 'START_TOKENS = 500000 (50만원)');
 ok(I.SPIN_COST === 5000, 'SPIN_COST = 5000 (5,000원)');
 ok(I.STEAL_AMOUNT === 200000, 'STEAL_AMOUNT = 200000 (20만원)');
-ok(I.JACKPOT_AMOUNT === 1000000, 'JACKPOT_AMOUNT = 1000000 (100만원)');
+ok(I.JACKPOT_AMOUNT === 2000000, 'JACKPOT_AMOUNT = 2000000 (200만원)');
 ok(I.WIN_TOKENS === 10000000, 'WIN_TOKENS = 10000000 (1,000만원)');
-ok(I.ROOM_VERSION === 2, 'ROOM_VERSION = 2 (구버전 방 초기화)');
+ok(I.ROOM_VERSION === 3, 'ROOM_VERSION = 3 (v2 이하 방 초기화)');
 ok(I.P_OWN_JACKPOT === 0.10, 'P_OWN_JACKPOT = 0.10');
 ok(I.P_OWN_OTHER === 0.25, 'P_OWN_OTHER = 0.25 유지');
 ok(I.P_OTHER_STEAL === 0.50, 'P_OTHER_STEAL = 0.50');
-ok(I.won(100000) === '100,000원' && I.won(-5000) === '-5,000원' && I.won(10000000) === '10,000,000원', '금액 표기 won() — 100,000원 · -5,000원 · 10,000,000원');
+ok(I.won(500000) === '500,000원' && I.won(-5000) === '-5,000원' && I.won(10000000) === '10,000,000원', '금액 표기 won() — 500,000원 · -5,000원 · 10,000,000원');
 
 console.log('■ pickReel3 — 내 이름 1·2글자 일치 (잭팟 10% / 같은 앞2글자 타인 25% / 미스 65%)');
 {
@@ -174,15 +174,15 @@ console.log('■ settle — 10,000,000원 달성 즉시 우승 + 우승 교환�
   room.players = [mkPlayer(0, '김철수'), mkPlayer(1, '이영희'), mkPlayer(2, '박민수'), mkPlayer(3, '최지우'), mkPlayer(4, '한지민')];
   room.phase = 'playing';
   room.startedAt = Date.now();
-  // 9,999,999원은 아직 우승 아님 (잭팟 +1,000,000 → 8,999,999 + 1,000,000 = 9,999,999)
-  room.players[0].tokens = 8999999;
+  // 9,999,999원은 아직 우승 아님 (잭팟 +2,000,000 → 7,999,999 + 2,000,000 = 9,999,999)
+  room.players[0].tokens = 7999999;
   room.players[0].spin = mkSpin('g0');
   const now0 = Date.now();
   I.resolveSpin(room, room.players[0], { char: '수', outcome: 'jackpot', targetSeat: 0 }, now0);
   ok(room.players[0].tokens === 9999999, '잭팟 후 9,999,999원 (경계 바로 아래)', room.players[0].tokens);
   ok(room.phase === 'playing' && room.winner === null && room.voucher === null, '9,999,999원은 아직 게임 계속 · 교환권 없음');
-  // 다음 스핀에서 잭팟 → 9,000,000 + 1,000,000 = 10,000,000 도달 → 즉시 우승 종료 + 교환권 발급
-  room.players[0].tokens = 9000000;
+  // 다음 스핀에서 잭팟 → 8,000,000 + 2,000,000 = 10,000,000 도달 → 즉시 우승 종료 + 교환권 발급
+  room.players[0].tokens = 8000000;
   room.players[0].spin = mkSpin('g1');
   const now1 = now0 + 12345;
   I.resolveSpin(room, room.players[0], { char: '수', outcome: 'jackpot', targetSeat: 0 }, now1);
@@ -229,7 +229,7 @@ console.log('■ settle — SPIN_COST 5,000원 미만이면 게임 오버 (잔�
   I.settle(room, Date.now());
   ok(room.players[0].status === 'gameover', '잔액 4,999원 (< SPIN_COST 5,000원) → 게임 오버');
   ok(room.players[1].status === 'gameover', '잔액 0원 → 게임 오버');
-  ok(room.players[2].status === 'playing', '잔액 100,000원 → 계속');
+  ok(room.players[2].status === 'playing', '잔액 500,000원 → 계속');
   ok(room.players[3].status === 'playing', '잔액 5,000원 (= SPIN_COST) → 아직 계속');
   ok(room.phase === 'playing', '생존자 3명 → 게임 계속');
 }
@@ -240,12 +240,12 @@ console.log('■ resolveSpin / settle — 뺏기 200,000원(대상 잔액까지 
   room.players = [mkPlayer(0, '김철수'), mkPlayer(1, '이영희'), mkPlayer(2, '박민수'), mkPlayer(3, '최지우'), mkPlayer(4, '한지민')];
   room.phase = 'playing';
   room.startedAt = Date.now();
-  // 대상 잔액 500,000원 → 200,000원 뺏기 (스피너는 SPIN -5,000 후 95,000 기준)
+  // 대상 잔액 500,000원 → 200,000원 뺏기 (스피너는 SPIN -5,000 후 495,000 기준)
   room.players[1].tokens = 500000;
-  room.players[0].tokens = 95000;
+  room.players[0].tokens = 495000;
   room.players[0].spin = { id: 'x', startedAt: Date.now(), step: 3, r1: '이', r2: '영', r3: null, stop2At: Date.now(), done: false, outcome: null, delta: null, targetSeat: null, targetName: null };
   I.resolveSpin(room, room.players[0], { char: '희', outcome: 'steal', targetSeat: 1 }, Date.now());
-  ok(room.players[0].tokens === 295000, '스피너 +200,000원 (95,000→295,000)', room.players[0].tokens);
+  ok(room.players[0].tokens === 695000, '스피너 +200,000원 (495,000→695,000)', room.players[0].tokens);
   ok(room.players[1].tokens === 300000 && room.players[1].status === 'playing', '대상 500,000→300,000원 생존', room.players[1]);
   ok(room.phase === 'playing', '생존자 5명 → 게임 계속');
   ok(room.log.some((e) => e.type === 'steal' && e.amount === 200000 && e.text.includes('200,000원 뺏기!')), 'steal 로그: 200,000원 뺏기');
@@ -254,7 +254,7 @@ console.log('■ resolveSpin / settle — 뺏기 200,000원(대상 잔액까지 
   room.players[1].tokens = 150000;
   room.players[0].spin = { id: 'x2', startedAt: Date.now(), step: 3, r1: '이', r2: '영', r3: null, stop2At: Date.now(), done: false, outcome: null, delta: null, targetSeat: null, targetName: null };
   I.resolveSpin(room, room.players[0], { char: '희', outcome: 'steal', targetSeat: 1 }, Date.now());
-  ok(room.players[0].tokens === 445000, '스피너 +150,000원 (min(200,000, 대상 잔액))', room.players[0].tokens);
+  ok(room.players[0].tokens === 845000, '스피너 +150,000원 (min(200,000, 대상 잔액))', room.players[0].tokens);
   ok(room.players[1].tokens === 0 && room.players[1].status === 'gameover', '대상은 0원 → 게임 오버', room.players[1]);
   ok(room.phase === 'playing', '생존자 4명 → 게임 계속');
   ok(room.log.some((e) => e.type === 'gameover' && e.seat === 1), '게임 오버 로그 기록');
@@ -269,7 +269,7 @@ console.log('■ resolveSpin / settle — 뺏기 200,000원(대상 잔액까지 
   ok(room.winner === '한지민' && room.players[4].status === 'winner', '마지막 생존자 우승', { winner: room.winner });
   ok(room.players[0].status === 'gameover', '0원 스피너는 게임 오버');
   ok(room.voucher === null, '10,000,000원 달성 없이 마지막 생존자 우승 → 교환권 없음');
-  ok(room.log[0].type === 'winner' && room.log[0].text === '🏆 한지민 최종 우승! 100,000원', '마지막 생존자 우승 로그 문구', room.log[0].text);
+  ok(room.log[0].type === 'winner' && room.log[0].text === '🏆 한지민 최종 우승! 500,000원', '마지막 생존자 우승 로그 문구', room.log[0].text);
 }
 
 console.log('\n결과: PASS ' + pass + ' / FAIL ' + fail);

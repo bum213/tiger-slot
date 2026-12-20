@@ -667,8 +667,8 @@ def main():
             check(p1.title() == "🎡 은진랜드" and p1.inner_text(".brand-txt h1").strip() == "은진랜드",
                   "브랜드 은진랜드: <title>·헤더 타이틀", (p1.title(), p1.inner_text(".brand-txt h1")))
             join_txt = p1.inner_text("#viewJoin")
-            check("은진랜드 입장" in join_txt and "10만원" in join_txt and "1,000만원" in join_txt,
-                  "입장 화면 카피: 은진랜드 입장 · 시작 10만원 → 1,000만원 우승 교환권")
+            check("은진랜드 입장" in join_txt and "50만원" in join_txt and "1,000만원" in join_txt,
+                  "입장 화면 카피: 은진랜드 입장 · 시작 50만원 → 1,000만원 우승 교환권")
             p1.wait_for_function("() => { const i = document.querySelector('#viewJoin .join-mascot img'); return !!(i && i.complete && i.naturalWidth > 0); }", timeout=5000)
             check(p1.is_visible("#viewJoin .join-mascot img") and p1.evaluate("getComputedStyle(document.querySelector('#viewJoin .join-mascot')).borderRadius") == "50%",
                   "은진랜드 마스코트: 입장 화면 원형 아바타(object-fit:cover) 로드")
@@ -699,8 +699,8 @@ def main():
             check(p1.inner_text("#lobbySub").strip() == "READY 0/5", "대기실: READY 0/5")
             check(p1.is_visible("#btnFillBots"), "1명일 때 🧪 봇 채우기 버튼 보임")
             hero_txt = p1.inner_text("#viewLobby .lobby-hero")
-            check(p1.is_visible("#viewLobby .lobby-hero .mascot-lg img") and "은진랜드에 오신 걸 환영해요" in hero_txt and "1,000만원" in hero_txt and "우승 교환권" in hero_txt,
-                  "대기실 히어로: 마스코트 원형 아바타 + 은진랜드 환영 배너", hero_txt)
+            check(p1.is_visible("#viewLobby .lobby-hero .mascot-lg img") and "은진랜드에 오신 걸 환영해요" in hero_txt and "50만원" in hero_txt and "1,000만원" in hero_txt and "우승 교환권" in hero_txt,
+                  "대기실 히어로: 마스코트 원형 아바타 + 은진랜드 환영 배너(50만원 시작)", hero_txt)
             check(p1.evaluate("() => { const i = document.querySelector('#viewLobby .lobby-hero img'); return !!(i && i.complete && i.naturalWidth > 0); }"),
                   "대기실 히어로 마스코트 이미지 로드 완료")
 
@@ -731,7 +731,7 @@ def main():
             check(p1.locator("#tutorialModal .tut-dots .tut-dot").count() == 4, "튜토리얼 진행 점 4개 (4단계)")
             check(p1.locator("#tutorialModal .tut-step.active").get_attribute("data-step") == "1", "처음 열면 1단계(기본 룰 & 원 단위) 활성")
             tut1 = p1.inner_text("#tutorialModal .tut-step.active")
-            for kw in ["기본 룰", "시작 잔액", "10만원", "1회 스핀", "-5,000원", "0원", "100,000원", "1·2번", "STOP", "3번", "랜덤", "10,000,000원", "우승"]:
+            for kw in ["기본 룰", "시작 잔액", "50만원", "1회 스핀", "-5,000원", "0원", "500,000원", "1·2번", "STOP", "3번", "랜덤", "10,000,000원", "우승"]:
                 check(kw in tut1, f"1단계 핵심 문구 포함: {kw}")
             check(p1.locator("#tutorialModal .tut-step[data-step='1'] .tut-list li").count() == 4, "1단계 규칙 4줄로 간결")
             tut_rows = [p1.locator("#tutorialModal .tut-step[data-step='1'] .tut-list li").nth(i).inner_text().strip() for i in range(4)]
@@ -744,7 +744,7 @@ def main():
             check(tut_lh_px >= tut_body_px * 1.4, f"튜토리얼 줄간격 넉넉 (line-height {tut_lh_px}px)", tut_lh_px)
             check(p1.locator("#tutorialModal .tut-guide .mascot-avatar img").count() == 1 and p1.evaluate("() => { const i = document.querySelector('#tutorialModal .tut-guide img'); return !!(i && i.complete && i.naturalWidth > 0); }"),
                   "튜토리얼 마스코트 가이드 아바타 로드")
-            check("안녕" in p1.inner_text("#tutGuideText") and "10만원" in p1.inner_text("#tutGuideText"), "1단계 마스코트 가이드 멘트", p1.inner_text("#tutGuideText"))
+            check("안녕" in p1.inner_text("#tutGuideText") and "50만원" in p1.inner_text("#tutGuideText"), "1단계 마스코트 가이드 멘트", p1.inner_text("#tutGuideText"))
             check(p1.is_disabled("#tutPrev") and "이전" in p1.inner_text("#tutPrev"), "1단계: '이전' 버튼 비활성")
             check(p1.is_visible("#tutNext") and "다음" in p1.inner_text("#tutNext"), "1단계: '다음' 버튼 표시")
             check(p1.is_visible("#tutSkip") and "바로 시작" in p1.inner_text("#tutSkip"), "1단계: '바로 시작' 버튼 표시")
@@ -757,35 +757,35 @@ def main():
             check("직접 눌러보는 미니 스핀" in tut2 and "1번" in tut2 and "2번" in tut2 and "랜덤" in tut2, "2단계: 미니 스핀 체험 안내")
             check("STOP" in p1.inner_text("#tutGuideText") and "랜덤" in p1.inner_text("#tutGuideText"), "2단계 마스코트 가이드 멘트 변경", p1.inner_text("#tutGuideText"))
             check(p1.is_visible("#btnTutSpin") and "체험 스핀" in p1.inner_text("#btnTutSpin"), "2단계: '🎰 체험 스핀 해보기' 버튼")
-            check(p1.inner_text("#tutBal").strip() == "100,000원", "2단계: 체험 잔액 시작 100,000원")
+            check(p1.inner_text("#tutBal").strip() == "500,000원", "2단계: 체험 잔액 시작 500,000원")
             p1.click("#btnTutSpin")
-            check(p1.inner_text("#tutBal").strip() == "95,000원", "체험 스핀 클릭 → 즉시 -5,000원 차감 (100,000→95,000)")
+            check(p1.inner_text("#tutBal").strip() == "495,000원", "체험 스핀 클릭 → 즉시 -5,000원 차감 (500,000→495,000)")
             check("STOP" in p1.inner_text("#tutOutcome") or "5,000원" in p1.inner_text("#tutOutcome"), "체험 스핀 진행 상태 메시지 표시")
-            p1.wait_for_function("() => document.getElementById('tutOutcome').textContent.includes('잭팟') && document.getElementById('tutBal').textContent.trim() === '1,095,000원'", timeout=4000)
+            p1.wait_for_function("() => document.getElementById('tutOutcome').textContent.includes('잭팟') && document.getElementById('tutBal').textContent.trim() === '2,495,000원'", timeout=4000)
             check(p1.inner_text("#tutR1").strip() == "김" and p1.inner_text("#tutR2").strip() == "철" and p1.inner_text("#tutR3").strip() == "수",
                   "체험 스핀 결과 3릴: 김·철·수 (STOP 1 → STOP 2 → 3번 랜덤)")
-            check("👑 잭팟" in p1.inner_text("#tutOutcome") and "+1,000,000원" in p1.inner_text("#tutOutcome"),
-                  "체험 스핀 결과 배지: 👑 잭팟 +1,000,000원", p1.inner_text("#tutOutcome"))
+            check("👑 잭팟" in p1.inner_text("#tutOutcome") and "+2,000,000원" in p1.inner_text("#tutOutcome"),
+                  "체험 스핀 결과 배지: 👑 잭팟 +2,000,000원", p1.inner_text("#tutOutcome"))
             check(p1.locator("#tutorialModal .tut-reel.win").count() == 3, "체험 잭팟: 3릴 골드 win 강조")
             p1.screenshot(path=str(SHOTS / "02b_tutorial_demo.png"))
             p1.wait_for_function("() => !document.getElementById('btnTutSpin').disabled")
             p1.click("#btnTutSpin")
             p1.wait_for_function("() => document.getElementById('tutOutcome').textContent.includes('뺏기')", timeout=4000)
-            check("+200,000원" in p1.inner_text("#tutOutcome") and p1.inner_text("#tutBal").strip() == "1,290,000원",
-                  "체험 스핀 2회차: 😈 뺏기 +200,000원 · 체험 잔액 1,290,000원", p1.inner_text("#tutOutcome"))
+            check("+200,000원" in p1.inner_text("#tutOutcome") and p1.inner_text("#tutBal").strip() == "2,690,000원",
+                  "체험 스핀 2회차: 😈 뺏기 +200,000원 · 체험 잔액 2,690,000원", p1.inner_text("#tutOutcome"))
 
             # --- Step 3: 잭팟 & 뺏기 시뮬레이션 토글
             p1.click("#tutNext")
             p1.wait_for_function("() => document.querySelector('#tutorialModal .tut-step.active').dataset.step === '3'")
             check("잭팟 & 뺏기 시뮬레이션" in p1.inner_text("#tutorialModal .tut-step.active"), "3단계: 잭팟 & 뺏기 시뮬레이션")
             check("잭팟" in p1.inner_text("#tutGuideText") and "뺏기" in p1.inner_text("#tutGuideText"), "3단계 마스코트 가이드 멘트 변경", p1.inner_text("#tutGuideText"))
-            check("👑 내 이름 3글자 (+100만원)" in p1.inner_text("#btnTutJackpot") and "😈 남의 이름 3글자 (20만원 뺏기)" in p1.inner_text("#btnTutSteal"),
-                  "3단계 토글 버튼 문구: 내 이름 +100만원 / 남의 이름 20만원 뺏기")
+            check("👑 내 이름 3글자 (+200만원)" in p1.inner_text("#btnTutJackpot") and "😈 남의 이름 3글자 (20만원 뺏기)" in p1.inner_text("#btnTutSteal"),
+                  "3단계 토글 버튼 문구: 내 이름 +200만원 / 남의 이름 20만원 뺏기")
             p1.click("#btnTutJackpot")
             p1.wait_for_function("() => document.getElementById('tutSimResult').classList.contains('jackpot')")
             sim_j = p1.inner_text("#tutSimResult")
-            check("+1,000,000원" in sim_j and "잭팟" in sim_j and p1.evaluate("document.getElementById('btnTutJackpot').classList.contains('active')"),
-                  "잭팟 시뮬레이션: 👑 +1,000,000원 결과·활성 표시", sim_j)
+            check("+2,000,000원" in sim_j and "잭팟" in sim_j and p1.evaluate("document.getElementById('btnTutJackpot').classList.contains('active')"),
+                  "잭팟 시뮬레이션: 👑 +2,000,000원 결과·활성 표시", sim_j)
             p1.click("#btnTutSteal")
             p1.wait_for_function("() => document.getElementById('tutSimResult').classList.contains('steal')")
             sim_s = p1.inner_text("#tutSimResult")
@@ -817,9 +817,9 @@ def main():
             p1.wait_for_function("() => document.getElementById('tutorialModal').classList.contains('hidden')")
             p1.wait_for_selector("#viewGame:not(.hidden)")
             p1.wait_for_function("() => document.querySelectorAll('#cards .pcard').length === 5")
-            check(p1.inner_text("#myTokens").strip() == "100,000", "게임 시작: 내 잔액 100,000원")
+            check(p1.inner_text("#myTokens").strip() == "500,000", "게임 시작: 내 잔액 500,000원")
             cards = p1.text_content("#cards")
-            check(cards.count("100,000") >= 5 and "PLAYING" in cards, "5명 카드 100,000원·PLAYING")
+            check(cards.count("500,000") >= 5 and "PLAYING" in cards, "5명 카드 500,000원·PLAYING")
             check(p1.locator("#btnStop1").count() == 0 and p1.locator("#btnStop2").count() == 0, "기존 STOP 1·2 버튼 제거 — 버튼은 단일 중앙 액션 버튼 하나")
             check(p1.locator("#btnAction").count() == 1, "단일 중앙 액션 버튼(#btnAction) 존재")
             check(p1.get_attribute("#btnAction", "data-mode") == "spin" and p1.is_enabled("#btnAction"), "게임 시작: 단일 버튼 SPIN 모드로 활성")
@@ -838,14 +838,14 @@ def main():
             t_queue([0.0, 0.0])
             p1.click("#btnAction")
             wait_action_mode(p1, "stop1", True)
-            wait_text(p1, "#myTokens", "95,000")
-            check(True, "SPIN 클릭 → -5,000원 (100,000→95,000)")
+            wait_text(p1, "#myTokens", "495,000")
+            check(True, "SPIN 클릭 → -5,000원 (500,000→495,000)")
             check(p1.get_attribute("#btnAction", "data-mode") == "stop1", "같은 버튼이 같은 자리에서 STOP 1 모드로 전환 (data-mode=stop1)")
             check("STOP 1" in p1.inner_text("#btnAction") and "고정" in p1.inner_text("#btnAction"), "STOP 1 라벨·'지금 중앙 글자로 고정!' 안내")
             check(p1.is_visible("#reel1.spinning") and p1.is_visible("#reel1.stepping"), "1번 슬롯 회전 중 (연속 드럼 rAF)")
             check(not p1.is_visible("#reel2.spinning") and not p1.is_visible("#reel3.spinning"), "2·3번 슬롯은 아직 회전 전")
-            check(p1.evaluate("document.getElementById('reel1').dataset.stepMs") == "580", "1번 릴 속도 = 580ms/글자 (느림·읽기 편함)")
-            check(p1.evaluate("document.getElementById('reel2').dataset.stepMs") == "400", "2번 릴 속도 = 400ms/글자 (1번보다 빠르지만 여유)")
+            check(p1.evaluate("document.getElementById('reel1').dataset.stepMs") == "400", "1번 릴 속도 = 400ms/글자 (0.40s · 빠릿하게 읽기 편함)")
+            check(p1.evaluate("document.getElementById('reel2').dataset.stepMs") == "320", "2번 릴 속도 = 320ms/글자 (1번보다 한 단계 빠름)")
             check(p1.evaluate("document.getElementById('reel3').dataset.stepMs") == "85", "3번 릴 속도 = 85ms/글자 (랜덤 고속)")
             check(p1.evaluate("document.getElementById('reel1').dataset.drum") == "raf", "1번 릴 드럼 = rAF 연속 회전 스트립")
             pitch1 = float(p1.evaluate("document.getElementById('reel1').dataset.pitch"))
@@ -863,9 +863,9 @@ def main():
                   "1번 릴 스트립이 매 프레임 translate3d(0, y, 0)로 연속 글라이드",
                   {"frames": len(vals1), "unique": uniq1, "down_steps": down1})
 
-            # 실제 글자 전환 간격 측정 — 1번 릴 ≈ 580ms
+            # 실제 글자 전환 간격 측정 — 1번 릴 ≈ 400ms
             iv1 = measure_reel_interval(p1, 1, timeout_ms=6000)
-            check(iv1 is not None and 460 <= iv1 <= 720, "1번 릴 실제 글자 전환 간격 ≈ 580ms (측정 " + (f"{iv1:.0f}" if iv1 else "timeout") + "ms)", iv1)
+            check(iv1 is not None and 320 <= iv1 <= 520, "1번 릴 실제 글자 전환 간격 ≈ 400ms (측정 " + (f"{iv1:.0f}" if iv1 else "timeout") + "ms)", iv1)
             picked1 = click_action_when_center(p1, 1, "이")
             check(picked1, "1번 릴 중앙에 '이'가 온 순간 같은 버튼 클릭 → char='이' 전송")
             wait_action_mode(p1, "stop2", True)
@@ -891,10 +891,10 @@ def main():
                   "2번 릴 스트립도 매 프레임 translate3d로 연속 글라이드",
                   {"frames": len(vals2), "unique": uniq2, "down_steps": down2})
 
-            # 실제 글자 전환 간격 측정 — 2번 릴 ≈ 400ms (1번보다 빠르지만 여유)
+            # 실제 글자 전환 간격 측정 — 2번 릴 ≈ 320ms (1번보다 한 단계 빠름)
             iv2 = measure_reel_interval(p1, 2, timeout_ms=4500)
-            check(iv2 is not None and 300 <= iv2 <= 520, "2번 릴 실제 글자 전환 간격 ≈ 400ms (측정 " + (f"{iv2:.0f}" if iv2 else "timeout") + "ms)", iv2)
-            check(iv1 is not None and iv2 is not None and iv2 < iv1 * 0.85, "2번 릴이 1번 릴보다 확실히 빠름 (400ms < 580ms)", {"reel1": iv1, "reel2": iv2})
+            check(iv2 is not None and 240 <= iv2 <= 430, "2번 릴 실제 글자 전환 간격 ≈ 320ms (측정 " + (f"{iv2:.0f}" if iv2 else "timeout") + "ms)", iv2)
+            check(iv1 is not None and iv2 is not None and iv2 < iv1 * 0.90, "2번 릴이 1번 릴보다 확실히 빠름 (320ms < 400ms)", {"reel1": iv1, "reel2": iv2})
             arm_reel3_decel_probe(p1)
             picked2 = click_action_when_center(p1, 2, "영")
             check(picked2, "2번 릴 중앙에 '영'이 온 순간 같은 버튼 클릭 → char='영' 전송")
@@ -950,7 +950,7 @@ def main():
                   "감속 중 버튼은 SPIN 복귀 전 잠금(wait3) 유지", {"mode": hold_snap["btnMode"], "disabled": hold_snap["btnDisabled"]})
             check(hold_snap["stealToastHidden"] and not hold_snap["cabinetSteal"],
                   "감속 중 강탈 배지·is-steal 네온 연출은 아직 숨김", hold_snap)
-            check(hold_snap["myTokens"] == "95,000", "감속 중 내 잔액은 아직 95,000원 (+200,000원 미반영)", hold_snap["myTokens"])
+            check(hold_snap["myTokens"] == "495,000", "감속 중 내 잔액은 아직 495,000원 (+200,000원 미반영)", hold_snap["myTokens"])
             check("500,000" in hold_snap["victimCard"] and "-200,000" not in hold_snap["victimCard"],
                   "감속 중 피해자 카드는 아직 500,000원 (-200,000원 델타 미반영)", hold_snap["victimCard"])
             check("뺏기" not in hold_snap["feed"], "감속 중 라이브 피드에도 결과 스포일러 없음", hold_snap["feed"][-120:])
@@ -1015,7 +1015,7 @@ def main():
             check(r3["decel_ms"] is not None and 800 <= r3["decel_ms"] <= 1000 and 4 <= r3["settle_symbols"] <= 7,
                   f"3번 릴 감속 주행 시간 {r3['decel_ms']}ms · 감속 중 글자 경계 {r3['settle_symbols']}칸 통과(4~5칸)", r3)
             check(p1.evaluate("document.getElementById('reel3').dataset.center") == "희" and not p1.evaluate("document.getElementById('reel3').classList.contains('settling')"), "3번 릴 안착 완료, 중앙 고정 글자 dataset.center = '희'")
-            check(p1.inner_text("#myTokens").strip() == "295,000", "뺏기: 내 잔액 100,000-5,000+200,000 = 295,000원")
+            check(p1.inner_text("#myTokens").strip() == "695,000", "뺏기: 내 잔액 500,000-5,000+200,000 = 695,000원")
             check("이영희에게서 +200,000원" in p1.inner_text("#resultBanner"), "결과 배너: 이영희에게서 +200,000원 뺏기")
             wait_action_mode(p1, "spin", True)
             check("SPIN" in p1.inner_text("#btnAction") and "-5,000원" in p1.inner_text("#btnAction"), "결과 후 같은 버튼이 SPIN 모드로 복귀 (SPIN → STOP 1 → STOP 2 → SPIN)")
@@ -1042,7 +1042,7 @@ def main():
             p2.wait_for_selector("#viewGame:not(.hidden)")
             p2.wait_for_function("() => document.getElementById('myTokens').textContent.trim() === '300,000'")
             check(True, "다른 기기(이영희): 튜토리얼 1회 표시 후 내 잔액 300,000원 반영")
-            check("295,000" in p2.text_content('.pcard[data-seat="0"]'), "다른 기기에서도 김철수 295,000원 실시간 반영")
+            check("695,000" in p2.text_content('.pcard[data-seat="0"]'), "다른 기기에서도 김철수 695,000원 실시간 반영")
             p2.wait_for_timeout(600)
             check(p2.evaluate("document.getElementById('stolenAlert').classList.contains('hidden') && !document.getElementById('cabinet').classList.contains('is-stolen')"),
                   "피해자 기기: 초기 로드 시 과거 뺏기 로그는 재생하지 않음(털림 경고·is-stolen 숨김)")
@@ -1096,11 +1096,11 @@ def main():
                 recFlash();
             }""")
 
-            # --- 잭팟: 김철수 「김철수」를 타이밍으로 고르기 → +1,000,000원
+            # --- 잭팟: 김철수 「김철수」를 타이밍으로 고르기 → +2,000,000원
             t_queue([0.01])  # 3번 슬롯: 내 이름 앞2글자 일치 → 잭팟 10%
             p1.click("#btnAction")
             wait_action_mode(p1, "stop1", True)
-            wait_text(p1, "#myTokens", "290,000")
+            wait_text(p1, "#myTokens", "690,000")
             picked1 = click_action_when_center(p1, 1, "김")
             check(picked1, "1번 릴 중앙에 '김'이 온 순간 같은 버튼 클릭")
             wait_action_mode(p1, "stop2", True)
@@ -1119,8 +1119,8 @@ def main():
                   {"banner": jp_snap["banner"], "hidden": jp_snap["jackpotHidden"]})
             check(jp_snap["btnMode"] == "wait3" and jp_snap["btnDisabled"],
                   "잭팟 감속 중 버튼은 SPIN 복귀 전 잠금(wait3) 유지", {"mode": jp_snap["btnMode"], "disabled": jp_snap["btnDisabled"]})
-            check(jp_snap["myTokens"] == "290,000" and "1,000,000" not in jp_snap["meCard"],
-                  "잭팟 감속 중 내 잔액·카드는 아직 290,000원 (+1,000,000원 미반영)", {"tokens": jp_snap["myTokens"], "card": jp_snap["meCard"]})
+            check(jp_snap["myTokens"] == "690,000" and "2,000,000" not in jp_snap["meCard"],
+                  "잭팟 감속 중 내 잔액·카드는 아직 690,000원 (+2,000,000원 미반영)", {"tokens": jp_snap["myTokens"], "card": jp_snap["meCard"]})
             check("잭팟" not in jp_snap["feed"], "잭팟 감속 중 라이브 피드에도 스포일러 없음", jp_snap["feed"][-120:])
             p1.wait_for_function("() => document.getElementById('resultBanner').textContent.includes('잭팟')", timeout=8000)
             jp_probe = analyze_decel_probe(read_reel3_decel(p1), 800, 1000, 4)
@@ -1135,7 +1135,7 @@ def main():
                   "잭팟 오버레이 카드 표시: 🎰 JACKPOT!! · 플레이어 이름 김철수")
             mid_text = p1.inner_text("#jpAmount")
             mid_val = int("".join(ch for ch in mid_text if ch.isdigit()) or "0")
-            check(0 <= mid_val < 1000000, f"롤링 카운트 진행 중간값이 1,000,000 미만 (측정 {mid_text})", mid_text)
+            check(0 <= mid_val < 2000000, f"롤링 카운트 진행 중간값이 2,000,000 미만 (측정 {mid_text})", mid_text)
             check(p1.evaluate("getComputedStyle(document.getElementById('jpAmount')).fontVariantNumeric.includes('tabular-nums')"),
                   "롤링 카운터 숫자 고정폭(tabular-nums)")
             check(p1.evaluate("document.getElementById('cabinet').classList.contains('is-jackpot')"), "캐비닛 is-jackpot 상태 활성")
@@ -1176,10 +1176,10 @@ def main():
                 return true;
             }"""), "캔버스가 완전히 비워져 잔상 없음")
             check(p1.inner_text("#sym3").strip() == "수", "3번 슬롯 '수' → 「김철수」 완성")
-            check(p1.inner_text("#myTokens").strip() == "1,290,000", "잭팟: 295,000-5,000+1,000,000 = 1,290,000원")
-            check("+1,000,000원" in p1.inner_text(".pcard.me"), "내 카드에 +1,000,000원 델타 배지")
+            check(p1.inner_text("#myTokens").strip() == "2,690,000", "잭팟: 695,000-5,000+2,000,000 = 2,690,000원")
+            check("+2,000,000원" in p1.inner_text(".pcard.me"), "내 카드에 +2,000,000원 델타 배지")
             feed = p1.inner_text("#feed")
-            check("잭팟" in feed and "1,000,000원" in feed, "활동 피드에 잭팟 기록 (+1,000,000원)")
+            check("잭팟" in feed and "2,000,000원" in feed, "활동 피드에 잭팟 기록 (+2,000,000원)")
             wait_action_mode(p1, "spin", True)
             check(p1.locator("#btnAction").bounding_box() == box_idle or boxes_close(p1.locator("#btnAction").bounding_box(), box_idle), "결과 후에도 버튼이 원래 자리·크기 그대로")
             PREVIEW.parent.mkdir(parents=True, exist_ok=True)
@@ -1196,8 +1196,8 @@ def main():
             rival_log1 = p2.evaluate("window.__rivalLog")
             rshow = next(x for x in rival_log1 if x["state"] == "show")
             alert_txt = rshow["text"]
-            check("🚨" in alert_txt and "김철수" in alert_txt and "잭팟 폭발!!" in alert_txt and "+1,000,000원" in alert_txt,
-                  "다른 플레이어 화면: 실시간 '🚨 김철수 잭팟 폭발!! +1,000,000원' 경고 배너", alert_txt)
+            check("🚨" in alert_txt and "김철수" in alert_txt and "잭팟 폭발!!" in alert_txt and "+2,000,000원" in alert_txt,
+                  "다른 플레이어 화면: 실시간 '🚨 김철수 잭팟 폭발!! +2,000,000원' 경고 배너", alert_txt)
             check(rshow["pos"] == "fixed", "상대 잭팟 경고 배너가 화면 상단에 고정(fixed) 표시", rshow["pos"])
             check(rshow["cabinet"], "다른 플레이어 화면 캐비닛도 골드 펄스(is-rival-jackpot) 활성", rshow)
             check(rshow["overlayHidden"], "다른 사람의 잭팟에는 내 롤링 오버레이가 뜨지 않음", rshow)
@@ -1211,9 +1211,9 @@ def main():
             check(2500 <= rival_ms <= 4300, f"상대 잭팟 경고·캐비닛 골드 펄스가 약 3.2초 후 자동 해제 (측정 {rival_ms / 1000:.2f}s)", rival_ms)
             check(not rhide["cabinet"] and not p2.evaluate("document.getElementById('cabinet').classList.contains('is-rival-jackpot')"),
                   "자동 해제 후 상대 캐비닛 is-rival-jackpot 해제", rhide)
-            p2.wait_for_function("() => document.querySelector('.pcard[data-seat=\"0\"]').textContent.includes('1,290,000')", timeout=5000)
+            p2.wait_for_function("() => document.querySelector('.pcard[data-seat=\"0\"]').textContent.includes('2,690,000')", timeout=5000)
             kim_card = p2.text_content('.pcard[data-seat="0"]')
-            check("1,290,000" in kim_card, "다른 기기에서도 김철수 1,290,000원 실시간 반영", kim_card)
+            check("2,690,000" in kim_card, "다른 기기에서도 김철수 2,690,000원 실시간 반영", kim_card)
             # --- 피해자 연출: 김철수가 다시 이영희에게서 20 뺏기 → 이영희 기기(p2)에 털림 경고·화면 틴트·is-stolen
             ok1, ok2 = spin_pick(p1, "이", "영", [0.0, 0.0])
             check(ok1 and ok2, "피해자 테스트 스핀: 김철수가 타이밍으로 「이」「영」 선택")
@@ -1247,8 +1247,8 @@ def main():
                   "피해자 화면 틴트는 전체 화면 fixed 오버레이")
             check(p2.evaluate("document.querySelector('.pcard[data-seat=\"1\"]').classList.contains('is-stolen')"),
                   "피해자 기기: 내 카드 is-stolen 강조")
-            check(p2.inner_text("#myTokens").strip() == "100,000" and p1.inner_text("#myTokens").strip() == "1,485,000",
-                  "피해자 테스트 후 잔액: 이영희 100,000원 · 김철수 1,485,000원",
+            check(p2.inner_text("#myTokens").strip() == "100,000" and p1.inner_text("#myTokens").strip() == "2,885,000",
+                  "피해자 테스트 후 잔액: 이영희 100,000원 · 김철수 2,885,000원",
                   {"victim": p2.inner_text("#myTokens"), "attacker": p1.inner_text("#myTokens")})
             p2.screenshot(path=str(SHOTS / "05d_stolen_victim.png"))
             p2.wait_for_function("() => document.getElementById('stolenAlert').classList.contains('hidden')", timeout=6000)
@@ -1323,21 +1323,21 @@ def main():
             p3.click("#tutSkip")
             p3.wait_for_selector("#viewGame:not(.hidden)")
             p3.wait_for_function("() => document.querySelectorAll('#cards .pcard').length === 5")
-            check(p3.inner_text("#myTokens").strip() == "100,000" and "PLAYING" in p3.text_content("#cards"), "봇 포함 5명 PLAYING · 100,000원")
+            check(p3.inner_text("#myTokens").strip() == "500,000" and "PLAYING" in p3.text_content("#cards"), "봇 포함 5명 PLAYING · 500,000원")
 
-            # 봇 이영희(seat2)에게서 뺏기 — 타이밍으로 「이」「영」 선택 (봇 잔액 100,000원 전액 → 0원 게임 오버)
+            # 봇 이영희(seat2)에게서 뺏기 — 타이밍으로 「이」「영」 선택 (봇 잔액 500,000원에서 200,000원 뺏기 → 300,000원 생존)
             ok1, ok2 = spin_pick(p3, "이", "영", [0.0, 0.0])
             check(ok1 and ok2, "봇 뺏기 스핀: 타이밍으로 「이」「영」 선택")
             p3.wait_for_function("() => document.getElementById('resultBanner').textContent.includes('뺏기')", timeout=8000)
             solo_toast = p3.inner_text("#stealToast") if p3.is_visible("#stealToast") else ""
-            check("😈" in solo_toast and "이영희" in solo_toast and "+100,000원 강탈!" in solo_toast,
-                  "봇 뺏기에서도 강탈 배지 표시 (+100,000원)", solo_toast)
+            check("😈" in solo_toast and "이영희" in solo_toast and "+200,000원 강탈!" in solo_toast,
+                  "봇 뺏기에서도 강탈 배지 표시 (+200,000원)", solo_toast)
             p3.click("#stealToast")
             p3.wait_for_function("() => document.getElementById('stealToast').classList.contains('hidden')", timeout=1500)
             check(True, "강탈 배지를 탭하면 즉시 닫힘")
-            check(p3.inner_text("#myTokens").strip() == "195,000", "봇 이영희 잔액 100,000원 전액 뺏기 → 내 잔액 195,000원")
+            check(p3.inner_text("#myTokens").strip() == "695,000", "봇 이영희 잔액 500,000원에서 200,000원 뺏기 → 내 잔액 695,000원")
             e_card = p3.text_content('.pcard[data-seat="2"]')
-            check("GAME OVER" in e_card and "-100,000원" in e_card, "봇 이영희 100,000→0원 게임 오버", e_card)
+            check("300,000" in e_card and "-200,000원" in e_card and "PLAYING" in e_card, "봇 이영희 500,000→300,000원 · 한 번 뺏기로는 게임 오버 아님", e_card)
             p3.screenshot(path=str(SHOTS / "10_solo_steal_bot.png"))
 
             # 내가 게임 오버 → 봇만 남음 → 게임 종료(봇 1위)
@@ -1348,7 +1348,7 @@ def main():
             p3.wait_for_selector("#endedModal:not(.hidden)", timeout=8000)
             check("GAME OVER" in p3.inner_text("#reelOverlay"), "내 잔액 0원 → GAME OVER")
             check("봇 1위" in p3.inner_text("#endedTitle"), "남은 생존자가 봇뿐 → 게임 종료(봇 1위)", p3.inner_text("#endedTitle"))
-            check("김철수" in p3.text_content("#endedWinner") and "100,000" in p3.text_content("#endedWinner"), "봇 중 최다 잔액 김철수 1위 표시 (100,000원)", p3.text_content("#endedWinner"))
+            check("김철수" in p3.text_content("#endedWinner") and "500,000" in p3.text_content("#endedWinner"), "봇 중 최다 잔액 김철수 1위 표시 (500,000원)", p3.text_content("#endedWinner"))
             p3.screenshot(path=str(SHOTS / "11_solo_ended.png"))
             p3.click("#btnEndedReset")
             p3.wait_for_selector("#viewLobby:not(.hidden)", timeout=6000)
@@ -1399,8 +1399,8 @@ def main():
             pd.evaluate("document.getElementById('storageNotice').classList.add('hidden')")
             pd.wait_for_timeout(650)
             pd.screenshot(path=str(SHOTS / "13_desktop.png"))
-            pd.wait_for_function("() => document.getElementById('jpAmount').textContent.trim() === '+1,000,000원'", timeout=2500)
-            check(True, "롤링 카운트 +0원 → +1,000,000원 도달 (약 1.4초)")
+            pd.wait_for_function("() => document.getElementById('jpAmount').textContent.trim() === '+2,000,000원'", timeout=2500)
+            check(True, "롤링 카운트 +0원 → +2,000,000원 도달 (약 1.4초)")
             # ---- 자동 닫힘: 클릭 없이 약 3.2초 뒤 오버레이·is-jackpot·캔버스가 스스로 정리
             pd.wait_for_function("() => document.getElementById('jackpotOverlay').classList.contains('hidden')", timeout=6000)
             auto_elapsed = time.time() - jackpot_t0
@@ -1498,7 +1498,7 @@ def main():
             po.click("#tutSkip")
             po.wait_for_selector("#viewGame:not(.hidden)")
             po.wait_for_function("() => document.querySelectorAll('#cards .pcard').length === 5")
-            po.wait_for_function("() => document.getElementById('myTokens').textContent.trim() === '100,000'")
+            po.wait_for_function("() => document.getElementById('myTokens').textContent.trim() === '500,000'")
 
             # --- 터치 지연 제거(touch-action: manipulation)
             ta = po.evaluate("getComputedStyle(document.getElementById('btnAction')).touchAction")
@@ -1544,14 +1544,14 @@ def main():
                       label: b.textContent,
                     };
                 }""")
-                check(r1["mode"] == "stop1" and r1["spinning1"] and r1["tokens"] == "95,000" and "STOP 1" in r1["label"] and r1["ms"] < 120,
-                      "SPIN 탭 동기 즉시(" + f"{r1['ms']:.1f}ms" + ") STOP 1 전환·1번 릴 회전·-5,000원(95,000) — 서버 응답 대기 없음", r1)
+                check(r1["mode"] == "stop1" and r1["spinning1"] and r1["tokens"] == "495,000" and "STOP 1" in r1["label"] and r1["ms"] < 120,
+                      "SPIN 탭 동기 즉시(" + f"{r1['ms']:.1f}ms" + ") STOP 1 전환·1번 릴 회전·-5,000원(495,000) — 서버 응답 대기 없음", r1)
 
                 # 아직 서버에는 반영 전(지연 400ms 중) → 화면이 서버보다 먼저(낙관적) 움직였음을 확인
                 srv0 = http_json(f"/__test__/room?room={oroom}")["raw"]
                 srv0_me = next(p for p in srv0["players"] if p["seat"] == 0)
-                check(srv0_me["tokens"] == 100000 and srv0_me["spin"] is None,
-                      "탭 직후 서버 상태는 아직 이전(잔액 100,000원·스핀 없음) — 화면이 0ms 앞서 반영", {"tokens": srv0_me["tokens"], "spin": srv0_me["spin"]})
+                check(srv0_me["tokens"] == 500000 and srv0_me["spin"] is None,
+                      "탭 직후 서버 상태는 아직 이전(잔액 500,000원·스핀 없음) — 화면이 0ms 앞서 반영", {"tokens": srv0_me["tokens"], "spin": srv0_me["spin"]})
 
                 # 2) STOP 1 탭(동기 0ms) → STOP 2 전환·1번 고정·2번 회전
                 r2 = po.evaluate("""() => {
@@ -1634,7 +1634,7 @@ def main():
             pp.wait_for_selector("#tutorialModal:not(.hidden)", timeout=6000)
             pp.click("#tutSkip")
             pp.wait_for_selector("#viewGame:not(.hidden)")
-            pp.wait_for_function("() => document.getElementById('myTokens').textContent.trim() === '100,000'")
+            pp.wait_for_function("() => document.getElementById('myTokens').textContent.trim() === '500,000'")
             # 「김」+「영」 → 어떤 플레이어의 앞 2글자와도 일치하지 않음 → 텐션 없음 → 600ms 빠릿한 감속
             t_queue([0.5, 0.2])  # 3번 슬롯: 무일치 프리픽스 → 항상 미스(무득)
             pp.click("#btnAction")
@@ -1650,8 +1650,8 @@ def main():
             check("무득" not in plain_snap["banner"] and plain_snap["btnMode"] == "wait3" and plain_snap["btnDisabled"],
                   "일반 감속 중 결과 배너·버튼 잠금 유지 (무득 결과 미리 공개 안 함)",
                   {"banner": plain_snap["banner"], "mode": plain_snap["btnMode"], "disabled": plain_snap["btnDisabled"]})
-            check(plain_snap["myTokens"] == "95,000" and plain_snap["reel3Settling"],
-                  "일반 감속 중 settling 상태 · 내 잔액 95,000원", {"tokens": plain_snap["myTokens"], "settling": plain_snap["reel3Settling"]})
+            check(plain_snap["myTokens"] == "495,000" and plain_snap["reel3Settling"],
+                  "일반 감속 중 settling 상태 · 내 잔액 495,000원", {"tokens": plain_snap["myTokens"], "settling": plain_snap["reel3Settling"]})
             pp.wait_for_function("() => document.getElementById('resultBanner').textContent.includes('무득')", timeout=8000)
             plain_probe = analyze_decel_probe(read_reel3_decel(pp), 500, 700, 3)
             check(plain_probe["ok"], f"일반 스핀(무일치) 3번 릴 감속 정지: 약 600ms에 걸쳐 3~4칸 점점 느려지며 안착 (측정 {plain_probe.get('decel_ms')}ms · 경계 {plain_probe.get('symbol_changes')}회 · 속도 {plain_probe.get('start_speed')}→{plain_probe.get('late_speed')}px/s)", plain_probe)
@@ -1744,8 +1744,8 @@ def main():
             check(icon_srcs == ["/icons/icon-192.png", "/icons/icon-512.png", "/icons/icon-maskable-512.png"],
                   "매니페스트 아이콘 경로: 마스코트 아이콘 192/512/maskable", icon_srcs)
             sw_txt = urllib.request.urlopen(BASE + "/sw.js", timeout=5).read().decode("utf-8")
-            check("const VERSION = 'v14'" in sw_txt and "eunjinland-' + VERSION" in sw_txt and "은진랜드" in sw_txt,
-                  "서비스워커 캐시 버전 v14 · 은진랜드")
+            check("const VERSION = 'v15'" in sw_txt and "eunjinland-' + VERSION" in sw_txt and "은진랜드" in sw_txt,
+                  "서비스워커 캐시 버전 v15 · 은진랜드")
             mascot_resp = urllib.request.urlopen(BASE + "/assets/eunjin-mascot.png", timeout=5)
             mascot_bytes = mascot_resp.read()
             check(mascot_resp.status == 200 and mascot_bytes[:8] == b"\x89PNG\r\n\x1a\n" and len(mascot_bytes) > 20000,
@@ -1758,8 +1758,8 @@ def main():
             html_txt = urllib.request.urlopen(BASE + "/", timeout=5).read().decode("utf-8")
             check("<title>🎡 은진랜드</title>" in html_txt and "TIGER SLOT" not in html_txt and "타이거토큰" not in html_txt,
                   "배포본 index.html: 제목·브랜드 은진랜드 · 옛 TIGER SLOT 문구 제거")
-            check("const START_TOKENS = 100000, SPIN_COST = 5000, STEAL_AMOUNT = 200000, JACKPOT_AMOUNT = 1000000, WIN_TOKENS = 10000000" in html_txt,
-                  "배포본 index.html: 원화 경제 상수 (100,000 / 5,000 / 200,000 / 1,000,000 / 10,000,000)")
+            check("const START_TOKENS = 500000, SPIN_COST = 5000, STEAL_AMOUNT = 200000, JACKPOT_AMOUNT = 2000000, WIN_TOKENS = 10000000" in html_txt,
+                  "배포본 index.html: 원화 경제 상수 (500,000 / 5,000 / 200,000 / 2,000,000 / 10,000,000)")
             check("EUNJIN-" in html_txt and "voucherHtml" in html_txt and "🎡 은진랜드 우승 교환권" in html_txt and "📋 교환권 복사" in html_txt,
                   "배포본 index.html: 우승 교환권 티켓(voucherHtml · EUNJIN- · 📋 교환권 복사) 코드 포함")
             check("tutShowStep" in html_txt and "btnTutSpin" in html_txt and "btnTutJackpot" in html_txt and "btnTutSteal" in html_txt and "🚀 게임 시작하기" in html_txt,
@@ -1767,7 +1767,7 @@ def main():
             check(html_txt.count("/assets/eunjin-mascot.png") >= 4 and "brand-mascot" in html_txt and "lobby-hero" in html_txt and "tut-guide" in html_txt and "voucher-emblem" in html_txt,
                   "배포본 index.html: 마스코트 이미지 4곳(헤더·입장/대기실·튜토리얼 가이드·교환권 엠블럼) 탑재")
             check("requestAnimationFrame(drumFrame)" in html_txt and "translate3d(0, " in html_txt, "배포본 index.html에 rAF 연속 드럼 스트립 코드 포함")
-            check("REEL1_STEP_MS = 580, REEL2_STEP_MS = 400, REEL3_STEP_MS = 85" in html_txt, "배포본 index.html 속도 상수 580/400/85")
+            check("REEL1_STEP_MS = 400, REEL2_STEP_MS = 320, REEL3_STEP_MS = 85" in html_txt, "배포본 index.html 속도 상수 400/320/85")
             check("REEL3_SETTLE_MS = 600" in html_txt and "REEL3_SETTLE_SUSPENSE_MS = 900" in html_txt and "REEL3_SETTLE_PLAIN_MS = 600" in html_txt,
                   "배포본 index.html에 3번 릴 감속 정지 상수(기본/일반 600ms · 텐션 900ms) 포함")
             check("kind: 'decel3'" in html_txt and "b * b * (3 - 2 * b)" in html_txt and "Math.cos(b * Math.PI * 2.5)" not in html_txt and "tickCell" in html_txt and "finishReveal3" in html_txt and "S.reveal3" in html_txt,

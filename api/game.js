@@ -13,12 +13,12 @@
 const crypto = require('crypto');
 
 /* ------------------------------------------------------------------ 규칙 상수 */
-const ROOM_VERSION = 2;        // 은진랜드(원화 경제) 방 문서 스키마 버전 — 이전 100🐯 방은 깨끗하게 새 방으로 초기화
+const ROOM_VERSION = 3;        // 은진랜드(원화 경제 v3 — 시작 50만원·잭팟 200만원) 방 문서 스키마 버전 — v2 이하 방은 새 방으로 초기화
 const MAX_PLAYERS = 5;
-const START_TOKENS = 100000;     // 시작 10만원 (내부 필드명 tokens 유지 — 표시는 원)
+const START_TOKENS = 500000;     // 시작 50만원 (내부 필드명 tokens 유지 — 표시는 원)
 const SPIN_COST = 5000;          // SPIN 1회 5,000원
 const STEAL_AMOUNT = 200000;     // 남의 이름 완성 시 뺏는 금액 20만원 (대상 잔액까지)
-const JACKPOT_AMOUNT = 1000000;  // 본인 이름 완성 시 잭팟 100만원
+const JACKPOT_AMOUNT = 2000000;  // 본인 이름 완성 시 잭팟 200만원
 const WIN_TOKENS = 10000000;     // 1,000만원 달성 즉시 최종 우승(게임 종료) + 우승 교환권 발급
 const ROOM_TTL_SEC = 60 * 60 * 24;   // 방 문서 보관 24시간
 const LOG_MAX = 80;                  // 활동 피드 보관 개수
@@ -39,7 +39,7 @@ function kstString(ms) {
 
 /* 확률 설계(서버 결정) */
 const P_PAIR_COMPLETE = 0.40;    // 2번 슬롯: 1번 슬롯과 짝이 되는 글자를 우선 선택할 확률(연출 비중)
-const P_OWN_JACKPOT = 0.10;      // 내 이름 1·2글자 일치 → 3번 슬롯 = 내 3번째 글자 (잭팟 +10,000)
+const P_OWN_JACKPOT = 0.10;      // 내 이름 1·2글자 일치 → 3번 슬롯 = 내 3번째 글자 (잭팟 +2,000,000)
 const P_OWN_OTHER = 0.25;        // 내 이름 1·2글자 일치 → 3번 슬롯 = 같은 1·2글자를 쓰는 다른 사람의 3번째 글자 (뺏기)
 const P_OTHER_STEAL = 0.50;      // 남의 이름 1·2글자 일치 → 3번 슬롯 = 그 사람의 3번째 글자 (뺏기)
 const P_RANDOM_CHAR_MISS = 0.50; // 1·2글자 무일치 → 3번 슬롯이 아무 3번째 글자일 확률(나머지는 미스 심볼)
@@ -221,7 +221,7 @@ async function withRoom(code, mutate) {
     const existed = raw !== null;
     let room;
     try { room = existed ? JSON.parse(raw) : freshRoom(code); } catch (e) { room = freshRoom(code); }
-    // 구버전(타이거 슬롯 100🐯 시드) 방 문서는 은진랜드 개편과 맞지 않으므로 깨끗하게 새 방으로 초기화합니다.
+    // 구버전 방 문서(v2 = 10만원 시작·잭팟 100만원, v1 이하 = 타이거 슬롯 100🐯)는 새 밸런스와 맞지 않으므로 깨끗하게 새 방으로 초기화합니다.
     let migrated = false;
     if (existed && (!room || room.v !== ROOM_VERSION)) {
       room = freshRoom(code);

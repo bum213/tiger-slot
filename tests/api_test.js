@@ -151,21 +151,21 @@ const ownMissSeq = [0.0, 0.1, 0.0, 0.5, 0.2];                     // c1 기준: 
     // 5번째 READY → 시작
     r = await post('jeju', CIDS[4], 'ready', { ready: true });
     ok(r.body.ok && r.body.room.phase === 'playing' && r.body.result.started === true, '5번째 READY → 게임 시작 (result.started)');
-    ok(r.body.room.players.every((p) => p.tokens === 100000 && p.status === 'playing'), '전원 100,000원 지급 · status=playing');
+    ok(r.body.room.players.every((p) => p.tokens === 500000 && p.status === 'playing'), '전원 500,000원 지급 · status=playing');
     ok(r.body.room.startedAt > 0 && r.body.room.gameNo === 1, 'startedAt·gameNo 기록');
-    ok(r.body.room.log[0].type === 'start' && r.body.room.log[0].text === '🎉 5명 모두 READY! 게임 시작 — 각자 100,000원 지급!', '피드에 start 로그 (100,000원 지급)', r.body.room.log[0].text);
-    ok(r.body.room.v === 2 && r.body.room.voucher === null, '방 문서 버전 v2 · 게임 중 교환권 없음');
+    ok(r.body.room.log[0].type === 'start' && r.body.room.log[0].text === '🎉 5명 모두 READY! 게임 시작 — 각자 500,000원 지급!', '피드에 start 로그 (500,000원 지급)', r.body.room.log[0].text);
+    ok(r.body.room.v === 3 && r.body.room.voucher === null, '방 문서 버전 v3 · 게임 중 교환권 없음');
 
     r = await post('jeju', 'c7', 'join', { name: '지각생' });
     ok(r.status === 409 && r.body.error === 'game_in_progress', '게임 중 신규 입장 거부');
   }
 
   /* ============================================================ 2. SPIN / STOP / 확률 고정 결과 */
-  console.log('■ 2. SPIN(-5,000원)·STOP 1·STOP 2·3번 슬롯 랜덤·잭팟(+1,000,000원)·뺏기(200,000원)·미스');
+  console.log('■ 2. SPIN(-5,000원)·STOP 1·STOP 2·3번 슬롯 랜덤·잭팟(+2,000,000원)·뺏기(200,000원)·미스');
   {
     // SPIN → -5,000원, STOP 단계 검증
     let r = await post('jeju', 'c1', 'spin');
-    ok(r.body.ok && r.body.you.tokens === 95000 && r.body.you.spin.step === 1 && r.body.you.spin.done === false, 'SPIN: -5,000원(100,000→95,000), step 1 시작');
+    ok(r.body.ok && r.body.you.tokens === 495000 && r.body.you.spin.step === 1 && r.body.you.spin.done === false, 'SPIN: -5,000원(500,000→495,000), step 1 시작');
     ok(r.body.room.log[0].type === 'spin' && r.body.room.log[0].text === '🎰 김철수 SPIN! (-5,000원)', '피드에 SPIN 로그 (-5,000원)', r.body.room.log[0].text);
 
     r = await post('jeju', 'c1', 'spin');
@@ -192,21 +192,21 @@ const ownMissSeq = [0.0, 0.1, 0.0, 0.5, 0.2];                     // c1 기준: 
     await sleep(360);
     r = await post('jeju', 'c1', 'stop3');
     ok(r.body.ok && r.body.you.spin.done === true && r.body.you.spin.r3 === '💎', '약 0.3초 뒤 STOP 3 → 3번 슬롯 확정·스핀 종료(미스)');
-    ok(r.body.you.tokens === 95000 && r.body.you.spin.outcome === 'miss', '미스 스핀 → 100,000-5,000=95,000 유지');
+    ok(r.body.you.tokens === 495000 && r.body.you.spin.outcome === 'miss', '미스 스핀 → 500,000-5,000=495,000 유지');
 
-    // 잭팟: c1 김철수 자기 이름 완성 → +1,000,000원
+    // 잭팟: c1 김철수 자기 이름 완성 → +2,000,000원
     r = await spinFull('jeju', 'c1', ownJackpotSeq);
     ok(r.body.you.spin.outcome === 'jackpot' && r.body.you.spin.r1 === '김' && r.body.you.spin.r2 === '철' && r.body.you.spin.r3 === '수', '잭팟: 「김철수」 완성', r.body.result);
-    ok(r.body.you.tokens === 95000 - 5000 + 1000000, '잭팟: +1,000,000원 (95,000-5,000+1,000,000=1,090,000)', r.body.you.tokens);
-    ok(r.body.room.log[0].type === 'jackpot' && r.body.room.log[0].amount === 1000000 && r.body.room.log[0].text.includes('+1,000,000원'), '피드에 jackpot 로그 (+1,000,000원)', r.body.room.log[0]);
-    ok(r.body.room.players[0].lastDelta === 1000000, '카드 델타 +1,000,000');
+    ok(r.body.you.tokens === 495000 - 5000 + 2000000, '잭팟: +2,000,000원 (495,000-5,000+2,000,000=2,490,000)', r.body.you.tokens);
+    ok(r.body.room.log[0].type === 'jackpot' && r.body.room.log[0].amount === 2000000 && r.body.room.log[0].text.includes('+2,000,000원'), '피드에 jackpot 로그 (+2,000,000원)', r.body.room.log[0]);
+    ok(r.body.room.players[0].lastDelta === 2000000, '카드 델타 +2,000,000');
 
     // 뺏기: c1 김철수가 c2 이영희 이름 완성 → 이영희 잔액에서 200,000원 뺏기 (잔액 500,000원으로 패치)
     patchRoom('jeju', (room) => { room.players[1].tokens = 500000; });
     r = await spinFull('jeju', 'c1', stealSeq(1));
     const p2 = r.body.room.players.find((p) => p.seat === 1);
     ok(r.body.you.spin.outcome === 'steal' && r.body.you.spin.r1 === '이' && r.body.you.spin.r2 === '영' && r.body.you.spin.r3 === '희', '뺏기: 「이영희」 완성', r.body.result);
-    ok(r.body.you.tokens === 1090000 - 5000 + 200000, '스피너 +200,000원 (1,090,000-5,000+200,000=1,285,000)', r.body.you.tokens);
+    ok(r.body.you.tokens === 2490000 - 5000 + 200000, '스피너 +200,000원 (2,490,000-5,000+200,000=2,685,000)', r.body.you.tokens);
     ok(p2.tokens === 500000 - 200000, '대상 이영희 -200,000원 (500,000→300,000)', p2.tokens);
     ok(p2.lastDelta === -200000, '대상 카드 델타 -200,000');
     ok(r.body.room.log[0].type === 'steal' && r.body.room.log[0].amount === 200000 && r.body.room.log[0].text.includes('200,000원 뺏기!'), '피드에 steal 로그 (200,000원)', r.body.room.log[0]);
@@ -214,7 +214,7 @@ const ownMissSeq = [0.0, 0.1, 0.0, 0.5, 0.2];                     // c1 기준: 
     // 미스(내 앞2글자 일치 후 3번 슬롯 미스 심볼)
     r = await spinFull('jeju', 'c1', ownMissSeq);
     ok(r.body.you.spin.outcome === 'miss' && r.body.you.spin.r3 === '💎', '내 이름 앞2글자 일치 + 3번 슬롯 미스(💎)', r.body.result);
-    ok(r.body.you.tokens === 1285000 - 5000, '미스: -5,000원만 소모 (1,285,000→1,280,000)', r.body.you.tokens);
+    ok(r.body.you.tokens === 2685000 - 5000, '미스: -5,000원만 소모 (2,685,000→2,680,000)', r.body.you.tokens);
     ok(r.body.room.log[0].type === 'miss', '피드에 miss 로그');
 
     // 무일치(김+민) → 미스
@@ -255,7 +255,9 @@ const ownMissSeq = [0.0, 0.1, 0.0, 0.5, 0.2];                     // c1 기준: 
     r = await post('pick1', 'c1', 'stop3');
     ok(r.body.you.spin.outcome === 'steal' && r.body.you.spin.r1 === '이' && r.body.you.spin.r2 === '영' && r.body.you.spin.r3 === '희',
       '타이밍 선택 「이영」 → 3번 랜덤 「희」 → 「이영희」 완성', r.body.you.spin);
-    ok(r.body.you.spin.targetName === '이영희' && r.body.you.tokens === 100000 - 5000 + 100000, '뺏기 대상 이영희 · 잔액 100,000원 전액을 뺏어 스피너 195,000원', { t: r.body.you.tokens, target: r.body.you.spin.targetName });
+    ok(r.body.you.spin.targetName === '이영희' && r.body.you.tokens === 500000 - 5000 + 200000, '뺏기 대상 이영희 · 500,000원에서 200,000원 뺏어 스피너 695,000원', { t: r.body.you.tokens, target: r.body.you.spin.targetName });
+    const pickTarget = r.body.room.players.find((p) => p.seat === 1);
+    ok(pickTarget.tokens === 300000 && pickTarget.status === 'playing', '이영희 500,000→300,000원 (한 번 뺏기로는 게임 오버 아님)', pickTarget.tokens);
 
     // (b) 내 이름 「김철」 선택 → 잭팟
     r = await post('pick1', 'c1', 'spin');
@@ -268,7 +270,7 @@ const ownMissSeq = [0.0, 0.1, 0.0, 0.5, 0.2];                     // c1 기준: 
     r = await post('pick1', 'c1', 'stop3');
     ok(r.body.you.spin.outcome === 'jackpot' && r.body.you.spin.r1 === '김' && r.body.you.spin.r2 === '철' && r.body.you.spin.r3 === '수',
       '타이밍 선택 「김철」 → 잭팟 「김철수」', r.body.you.spin);
-    ok(r.body.you.tokens === 195000 - 5000 + 1000000, '잭팟 +1,000,000원 (195,000-5,000+1,000,000=1,190,000)', r.body.you.tokens);
+    ok(r.body.you.tokens === 695000 - 5000 + 2000000, '잭팟 +2,000,000원 (695,000-5,000+2,000,000=2,690,000)', r.body.you.tokens);
 
     // (c) 잘못된 글자는 랜덤 폴백 — 1번에 둘째 글자(철), 2번에 첫 글자(김)
     r = await post('pick1', 'c1', 'spin');
@@ -287,11 +289,11 @@ const ownMissSeq = [0.0, 0.1, 0.0, 0.5, 0.2];                     // c1 기준: 
       '폴백 결과 「김철」 + 미스 💎', r.body.you.spin);
 
     // (d) 두 글자·문자열 아님 등 무효 입력 → 랜덤 폴백
-    // (a)에서 이영희가 0원이 되어 게임 오버됐으므로 활성 플레이어는 김·박·최·한 4명
+    // (a)에서 이영희는 200,000원만 뺏겨 300,000원으로 생존 → 활성 플레이어 5명(김·이·박·최·한)
     r = await post('pick1', 'c1', 'spin');
-    queue(0.3); // pickReel1(활성 4명 김·박·최·한) → index 1 → 박
+    queue(0.3); // pickReel1(활성 5명 김·이·박·최·한) → index 1 → 이
     r = await post('pick1', 'c1', 'stop1', { char: '이영' });
-    ok(r.body.result && r.body.result.chosen === false && r.body.result.char === '박', 'stop1 두 글자 「이영」 → 무효 · 랜덤 폴백 「박」', r.body.result);
+    ok(r.body.result && r.body.result.chosen === false && r.body.result.char === '이', 'stop1 두 글자 「이영」 → 무효 · 랜덤 폴백 「이」', r.body.result);
     queue(0.9, 0.4); // pickReel2 → index 2 → 민
     r = await post('pick1', 'c1', 'stop2', { char: ['영'] });
     ok(r.body.result && r.body.result.chosen === false && r.body.result.char === '민', 'stop2 문자열 아닌 char → 무효 · 랜덤 폴백 「민」', r.body.result);
@@ -365,14 +367,14 @@ const ownMissSeq = [0.0, 0.1, 0.0, 0.5, 0.2];                     // c1 기준: 
     // 리셋 → 대기실
     r = await post('winroom', 'c5', 'reset');
     ok(r.body.ok && r.body.room.phase === 'lobby', 'reset → 대기실 복귀');
-    ok(r.body.room.players.length === 5 && r.body.room.players.every((p) => p.ready === false && p.status === 'waiting' && p.tokens === 100000), '리셋: 전원 waiting·미READY·100,000원');
+    ok(r.body.room.players.length === 5 && r.body.room.players.every((p) => p.ready === false && p.status === 'waiting' && p.tokens === 500000), '리셋: 전원 waiting·미READY·500,000원');
     ok(r.body.room.winner === null && r.body.room.voucher === null && r.body.you.spin === null, '리셋: 우승자·교환권·스핀 초기화');
 
     r = await post('winroom', 'c5', 'reset');
     ok(r.body.ok, '대기실에서도 reset 가능');
     await startGame('winroom');
     const g = await get('winroom', 'c1');
-    ok(g.room.phase === 'playing' && g.room.gameNo === 2 && g.room.players.every((p) => p.tokens === 100000), '재경기: gameNo 2, 다시 100,000원');
+    ok(g.room.phase === 'playing' && g.room.gameNo === 2 && g.room.players.every((p) => p.tokens === 500000), '재경기: gameNo 2, 다시 500,000원');
   }
 
   /* ============================================================ 4. 봇 채우기(1인 테스트) · 봇 상대로 우승 */
@@ -394,24 +396,37 @@ const ownMissSeq = [0.0, 0.1, 0.0, 0.5, 0.2];                     // c1 기준: 
 
     r = await post('solo', 's1', 'ready', { ready: true });
     ok(r.body.ok && r.body.room.phase === 'playing' && r.body.result.started === true, '내 READY → 5명 모두 READY → 게임 시작');
-    ok(r.body.room.players.every((p) => p.tokens === 100000), '봇 포함 전원 100,000원');
+    ok(r.body.room.players.every((p) => p.tokens === 500000), '봇 포함 전원 500,000원');
 
-    // 봇에게서 뺏기: 유재석 기준 stealSeq(1) → r1=players[1][0]='김'… players[1] 은 봇 김철수.
-    // 봇 김철수 잔액 100,000원 → 100,000원 전액 뺏기(20만원 한도) → 즉시 게임 오버.
-    r = await spinFull('solo', 's1', stealSeq(1));
-    ok(r.body.you.spin.outcome === 'steal' && r.body.you.spin.targetName === '김철수', '봇 김철수에게서 뺏기', r.body.result);
-    ok(r.body.you.spin.delta === 100000 && r.body.you.tokens === 100000 - 5000 + 100000, '봇 잔액 100,000원 전액 뺏기 → 내 잔액 195,000원', r.body.you.tokens);
+    // 봇에게서 뺏기: 유재석 기준 stealSeqFor(1, 5) → r1=players[1][0]='김'… players[1] 은 봇 김철수.
+    // 봇 김철수 잔액 500,000원 → 200,000원씩 3번(200,000+200,000+100,000) 뺏어야 0원 게임 오버.
+    const stealSeqFor = (idx, n) => [idx / n + 0.01, 0.1, 0.0, 0.1, 0.0]; // 활성 n명 중 idx번째 첫 글자 → 짝 → 뺏기
+    r = await spinFull('solo', 's1', stealSeqFor(1, 5));
+    ok(r.body.you.spin.outcome === 'steal' && r.body.you.spin.targetName === '김철수' && r.body.you.spin.delta === 200000,
+      '봇 김철수에게서 1차 뺏기 +200,000원 (500,000→300,000)', r.body.result);
+    let soloState = await get('solo', 's1');
+    let botKim = soloState.room.players.find((p) => p.name === '김철수');
+    ok(botKim.tokens === 300000 && botKim.status === 'playing', '봇 김철수 1차 후 300,000원 생존', botKim);
+    r = await spinFull('solo', 's1', stealSeqFor(1, 5));
+    ok(r.body.you.spin.delta === 200000, '봇 김철수에게서 2차 뺏기 +200,000원 (300,000→100,000)', r.body.result);
+    r = await spinFull('solo', 's1', stealSeqFor(1, 5));
+    ok(r.body.you.spin.delta === 100000, '봇 김철수에게서 3차 뺏기 잔액만큼 +100,000원 (min(200,000, 100,000))', r.body.result);
+    soloState = await get('solo', 's1');
+    botKim = soloState.room.players.find((p) => p.name === '김철수');
+    ok(botKim.tokens === 0 && botKim.status === 'gameover', '봇 김철수 3차 후 0원 → GAME OVER', botKim);
 
-    // 남은 봇 3명(이영희·박민수·최지우)도 100,000원씩 → 각각 뺏어 0원으로 만들면 나만 생존 → 우승
-    for (const idx of [2, 3, 4]) {
-      r = await spinFull('solo', 's1', stealSeq(idx));
-      ok(r.body.you.spin.outcome === 'steal', '봇 ' + r.body.you.spin.targetName + ' 뺏기 → 0원 게임오버', r.body.result);
+    // 남은 봇 3명(이영희·박민수·최지우)도 각자 500,000원 → 활성 인원 4·3·2명으로 줄며 같은 방식으로 0원으로 만들면 나만 생존 → 우승
+    for (const n of [4, 3, 2]) {
+      for (let hit = 0; hit < 3; hit++) {
+        r = await spinFull('solo', 's1', stealSeqFor(1, n));
+        ok(r.body.you.spin.outcome === 'steal', '봇 ' + r.body.you.spin.targetName + ' 뺏기 (' + (hit + 1) + '/3)', r.body.result);
+      }
     }
     const state = await get('solo', 's1');
     const botsAfter = state.room.players.filter((p) => p.isBot);
     ok(botsAfter.every((b) => b.tokens <= 0 && b.status === 'gameover'), '봇 4명 모두 0원 · GAME OVER', botsAfter.map((b) => [b.name, b.tokens, b.status]));
     ok(state.room.phase === 'ended' && state.room.winner === '유재석', '나만 생존 → 유재석 WINNER · ended', { phase: state.room.phase, winner: state.room.winner });
-    ok(state.you.tokens === 480000 && state.room.voucher === null, '유재석 최종 잔액 480,000원 · 교환권 없음', state.you.tokens);
+    ok(state.you.tokens === 2440000 && state.room.voucher === null, '유재석 최종 잔액 2,440,000원 (500,000 - 12×5,000 + 4×500,000) · 교환권 없음', state.you.tokens);
 
     // 리셋하면 봇은 제거되고 사람만 남는다
     r = await post('solo', 's1', 'reset');
@@ -463,19 +478,19 @@ const ownMissSeq = [0.0, 0.1, 0.0, 0.5, 0.2];                     // c1 기준: 
     await joinAll('goal1');
     await startGame('goal1');
 
-    // c3 박민수 8,999,999 → SPIN(-5,000)=8,994,999 → 잭팟 +1,000,000 = 9,994,999 (아직 우승 아님)
-    patchRoom('goal1', (room) => { room.players[2].tokens = 9004999; });
+    // c3 박민수 8,004,999 → SPIN(-5,000)=7,999,999 → 잭팟 +2,000,000 = 9,999,999 (아직 우승 아님)
+    patchRoom('goal1', (room) => { room.players[2].tokens = 8004999; });
     // [r1 0.4→'박', 짝 0.1, pick 0.05→'민', 잭팟 0.05 < 0.10→'수']
     let r = await spinFull('goal1', 'c3', [0.4, 0.1, 0.05, 0.05]);
     ok(r.body.you.spin.outcome === 'jackpot' && r.body.you.spin.r3 === '수', 'c3 박민수 잭팟 「박민수」', r.body.result);
     ok(r.body.you.tokens === 9999999 && r.body.you.status === 'playing', '잭팟 후 9,999,999원 — 아직 우승 아님', r.body.you.tokens);
     ok(r.body.room.phase === 'playing' && r.body.room.winner === null && r.body.room.voucher === null, '9,999,999원은 게임 계속 · 교환권 없음', { phase: r.body.room.phase, winner: r.body.room.winner });
 
-    // c2 이영희 9,005,010 → SPIN(-5,000)=9,000,010 → 잭팟 +1,000,000 = 10,000,010 ≥ 10,000,000 → 즉시 우승 종료 + 교환권
-    patchRoom('goal1', (room) => { room.players[1].tokens = 9005010; });
+    // c2 이영희 8,005,010 → SPIN(-5,000)=8,000,010 → 잭팟 +2,000,000 = 10,000,010 ≥ 10,000,000 → 즉시 우승 종료 + 교환권
+    patchRoom('goal1', (room) => { room.players[1].tokens = 8005010; });
     r = await spinFull('goal1', 'c2', [0.2, 0.1, 0.05, 0.05]);
     ok(r.body.you.spin.outcome === 'jackpot' && r.body.you.spin.r3 === '희', 'c2 이영희 잭팟 「이영희」', r.body.result);
-    ok(r.body.you.tokens === 10000010, '10,000,000원 돌파 (9,005,010-5,000+1,000,000=10,000,010)', r.body.you.tokens);
+    ok(r.body.you.tokens === 10000010, '10,000,000원 돌파 (8,005,010-5,000+2,000,000=10,000,010)', r.body.you.tokens);
     ok(r.body.room.phase === 'ended' && r.body.room.endedAt > 0, '10,000,000원 달성 즉시 phase=ended · endedAt', r.body.room.phase);
     ok(r.body.room.winner === '이영희' && r.body.room.winnerSeat === 1 && r.body.room.winnerIsBot === false, '우승자 이영희 (seat 1) · winnerIsBot=false', { w: r.body.room.winner, seat: r.body.room.winnerSeat });
     ok(r.body.you.status === 'winner', '우승자 status=winner');
