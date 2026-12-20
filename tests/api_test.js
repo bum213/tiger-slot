@@ -86,7 +86,7 @@ async function spinFull(room, cid, seqVals) {
   if (!r.body.ok) throw new Error('stop1 failed: ' + JSON.stringify(r.body));
   r = await post(room, cid, 'stop2');
   if (!r.body.ok) throw new Error('stop2 failed: ' + JSON.stringify(r.body));
-  await sleep(850);
+  await sleep(650);
   r = await post(room, cid, 'stop3');
   if (!r.body.ok) throw new Error('stop3 failed: ' + JSON.stringify(r.body));
   return r;
@@ -187,9 +187,9 @@ const ownMissSeq = [0.0, 0.1, 0.0, 0.5, 0.2];                     // c1 기준: 
     r = await post('jeju', 'c1', 'stop3');
     ok(r.status === 409 && r.body.error === 'too_early' && r.body.waitMs > 0, '2번 STOP 직후 STOP 3 은 409 too_early (waitMs 포함)');
 
-    await sleep(850);
+    await sleep(650);
     r = await post('jeju', 'c1', 'stop3');
-    ok(r.body.ok && r.body.you.spin.done === true && r.body.you.spin.r3 === '💎', '약 1초 뒤 STOP 3 → 3번 슬롯 확정·스핀 종료(미스)');
+    ok(r.body.ok && r.body.you.spin.done === true && r.body.you.spin.r3 === '💎', '약 0.6초 뒤 STOP 3 → 3번 슬롯 확정·스핀 종료(미스)');
     ok(r.body.you.tokens === 95 && r.body.you.spin.outcome === 'miss', '미스 스핀 → 100-5=95 유지');
 
     // 잭팟: c1 김철수 자기 이름 완성

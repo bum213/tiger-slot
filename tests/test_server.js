@@ -29,6 +29,10 @@ Math.random = function () {
   return origRandom();
 };
 
+/* ---- 테스트용 API 인위적 지연(네트워크 지연 시뮬레이션, ms) ---- */
+let apiDelayMs = 0;
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
 const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.js': 'application/javascript; charset=utf-8',
@@ -134,13 +138,21 @@ const server = http.createServer(async (req, res) => {
   if (p === '/__test__/clear' && req.method === 'POST') {
     memStore().clear();
     randomQueue.length = 0;
+    apiDelayMs = 0;
     return json(res, 200, { ok: true });
+  }
+
+  if (p === '/__test__/delay' && req.method === 'POST') {
+    const body = JSON.parse((await readBody(req)) || '{}');
+    apiDelayMs = Math.max(0, Math.min(5000, Number(body.ms) || 0));
+    return json(res, 200, { ok: true, ms: apiDelayMs });
   }
 
   /* ---------- 실제 API ---------- */
   if (p === '/api/game') {
     if (req.method === 'POST') {
       req.body = await readBody(req);
+      if (apiDelayMs > 0) await sleep(apiDelayMs);
     }
     res.setHeader('Access-Control-Allow-Origin', '*');
     try {

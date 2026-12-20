@@ -74,6 +74,11 @@ def t_patch(room, players=None, **extra):
     return http_json("/__test__/patch", body)
 
 
+def t_delay(ms):
+    """POST /api/game 응답을 인위적으로 ms 만큼 늦춥니다(네트워크 지연 시뮬레이션)."""
+    return http_json("/__test__/delay", {"ms": ms})
+
+
 def wait_text(page, sel, sub, timeout=7000):
     page.wait_for_function(
         "([sel, sub]) => { const el = document.querySelector(sel); return !!(el && el.textContent.includes(sub)); }",
@@ -468,12 +473,9 @@ def main():
             check(boxes_close(box_idle, box_wait3), "3번 랜덤 대기 중에도 버튼 위치·크기 동일 (같은 자리)", {"idle": box_idle, "wait3": box_wait3})
             check(p1.inner_text("#sym2").strip() == "영", "STOP 2 → 보낸 글자 '영'이 2번 슬롯에 그대로 고정", p1.inner_text("#sym2"))
             pitch2 = float(p1.evaluate("document.getElementById('reel2').dataset.pitch"))
-            log2 = wait_settle_log(p1)
-            s2 = analyze_settle(log2, pitch2)
-            check(s2["ok"], "STOP 2 → 중앙 글자에 오버슈트 후 스프링 안착(200ms)해 정확한 셀에 정렬", s2)
+            # 3번 릴 자동 정지가 600ms 로 빨라져 STOP 2 직후 바로 확인합니다(낙관적 즉시 반영).
             check(p1.is_visible("#reel3.spinning") and p1.is_visible("#reel3.fast"), "3번 슬롯 고속 랜덤 회전 중 (연속 드럼 rAF)")
             check(p1.evaluate("document.getElementById('reel3').dataset.drum") == "raf", "3번 릴도 rAF 연속 드럼 회전")
-
             # 3번 릴 기록 시작: 빠른 연속 회전 → 서버 지정 글자로 오버슈트 스프링 안착 검증
             p1.evaluate("""(k) => {
                 const reel = document.getElementById('reel' + k);
@@ -493,6 +495,9 @@ def main():
             }""", 3)
             check("이영" in p1.inner_text("#resultBanner") and "강탈 찬스" in p1.inner_text("#resultBanner"), "타이밍 선택 「이영」 → 2매치 텐션 배너")
             check(p1.locator("#btnStop3").count() == 0, "3번 슬롯은 STOP 버튼 없음(랜덤)")
+            log2 = wait_settle_log(p1)
+            s2 = analyze_settle(log2, pitch2)
+            check(s2["ok"], "STOP 2 → 중앙 글자에 오버슈트 후 스프링 안착(200ms)해 정확한 셀에 정렬", s2)
             p1.wait_for_function("() => document.getElementById('resultBanner').textContent.includes('뺏기')", timeout=8000)
             steal_t0 = time.time()
             # ---- 뺏기 연출(공격자): is-steal 네온 플래시 · 떠오르는 강탈 배지 · 리더보드 강조 팝
@@ -524,7 +529,7 @@ def main():
             loss_badge = p1.text_content('.pcard[data-seat="1"] .p-delta.minus') or ""
             check("+20" in gain_badge, "리더보드 강조: 공격자 +20 이득 배지", gain_badge)
             check("-20" in loss_badge, "리더보드 강조: 피해자 -20 손실 배지", loss_badge)
-            check(p1.inner_text("#sym3").strip() == "희", "3번 슬롯 자동 정지 → '희' (약 1초 후)")
+            check(p1.inner_text("#sym3").strip() == "희", "3번 슬롯 자동 정지 → '희' (약 0.6초 후)")
             p1.wait_for_function("() => { const l = window.__r3log; return !!(l && l.length > 0 && l[l.length - 1].t >= 2180); }", timeout=4000)
             r3log = p1.evaluate("window.__r3log")
             pitch3 = float(p1.evaluate("document.getElementById('reel3').dataset.pitch"))
@@ -832,9 +837,6 @@ def main():
             pd.evaluate("document.getElementById('storageNotice').classList.add('hidden')")
             pd.wait_for_timeout(650)
             pd.screenshot(path=str(SHOTS / "13_desktop.png"))
-            DESKTOP_PREVIEW.parent.mkdir(parents=True, exist_ok=True)
-            pd.screenshot(path=str(DESKTOP_PREVIEW))
-            check(DESKTOP_PREVIEW.exists() and DESKTOP_PREVIEW.stat().st_size > 20000, "데스크톱 미리보기 스크린샷 저장: downloads/tiger-slot-preview-desktop.png")
             pd.wait_for_function("() => document.getElementById('jpAmount').textContent.trim() === '+10,000 🐯'", timeout=2500)
             check(True, "롤링 카운트 +0 → +10,000 🐯 도달 (약 1.4초)")
             # ---- 자동 닫힘: 클릭 없이 약 3.2초 뒤 오버레이·is-jackpot·캔버스가 스스로 정리
@@ -844,6 +846,13 @@ def main():
             check(pd.evaluate("!document.getElementById('cabinet').classList.contains('is-jackpot') && !document.getElementById('machine').classList.contains('is-jackpot')"),
                   "자동 닫힘 후 is-jackpot 상태 해제")
             check(pd.evaluate("document.getElementById('fxCanvas').dataset.active") == "0", "자동 닫힘 후 캔버스 파티클 정지(data-active=0)")
+            # 데스크톱 미리보기: 잭팟 오버레이가 닫힌 뒤 대시보드 테마의 3단 화면 전체가 보이도록 저장
+            pd.evaluate("const sn = document.getElementById('storageNotice'); if (sn) sn.classList.add('hidden');")
+            pd.evaluate("document.fonts.ready.then(() => true)")
+            pd.wait_for_timeout(120)
+            DESKTOP_PREVIEW.parent.mkdir(parents=True, exist_ok=True)
+            pd.screenshot(path=str(DESKTOP_PREVIEW))
+            check(DESKTOP_PREVIEW.exists() and DESKTOP_PREVIEW.stat().st_size > 20000, "데스크톱 미리보기 스크린샷 저장: downloads/tiger-slot-preview-desktop.png")
             ctxd.close()
 
             # ======================================================= C3. 30,000 🐯 달성 즉시 우승 모달
@@ -889,6 +898,144 @@ def main():
             pw2.screenshot(path=str(SHOTS / "15_goal_30000_winner.png"))
             ctxw.close()
 
+            # ======================================================= C4. 0ms 낙관적 즉시 반응 + 순차 백그라운드 동기화
+            print("■ C4. 0ms 낙관적 즉시 반응 — /api/game 400ms 지연에도 SPIN→STOP 1→STOP 2 즉시 반응·순차 동기화")
+            oroom = "e2e_opt"
+            for cid, name in [("c1", "김철수"), ("c2", "이영희"), ("c3", "박민수"), ("c4", "최지우"), ("c5", "한지민")]:
+                api(oroom, cid, "join", name=name)
+                r = api(oroom, cid, "ready", ready=True)
+            check(r["room"]["phase"] == "playing", "0ms 반응 확인용 방 시작")
+
+            ctxo = new_mobile_ctx()
+            ctxo.add_init_script("localStorage.setItem('tigerSlotClientId','c1'); localStorage.setItem('tigerSlotName','김철수');")
+            po = ctxo.new_page()
+            po.on("console", lambda m: errors.append("console: " + m.text) if m.type == "error" else None)
+            po.on("pageerror", lambda e: errors.append("pageerror: " + str(e)))
+            po.goto(f"{BASE}/?room={oroom}", wait_until="domcontentloaded")
+            po.wait_for_selector("#tutorialModal:not(.hidden)", timeout=6000)
+            po.click("#tutClose")
+            po.wait_for_selector("#viewGame:not(.hidden)")
+            po.wait_for_function("() => document.querySelectorAll('#cards .pcard').length === 5")
+            po.wait_for_function("() => document.getElementById('myTokens').textContent.trim() === '100'")
+
+            # --- 터치 지연 제거(touch-action: manipulation)
+            ta = po.evaluate("getComputedStyle(document.getElementById('btnAction')).touchAction")
+            check(ta == "manipulation", "액션 버튼에 touch-action: manipulation 적용 (모바일 탭 지연 제거)", ta)
+
+            # --- 폰트: 업권현황 대시보드와 동일한 Paperlogy
+            ff_body = po.evaluate("getComputedStyle(document.body).fontFamily")
+            ff_btn = po.evaluate("getComputedStyle(document.getElementById('btnAction')).fontFamily")
+            ff_sym = po.evaluate("getComputedStyle(document.getElementById('sym1')).fontFamily")
+            check("Paperlogy" in ff_body and "Paperlogy" in ff_btn and "Paperlogy" in ff_sym,
+                  "본문·버튼·릴 글자가 모두 Paperlogy 폰트", {"body": ff_body[:40], "btn": ff_btn[:40], "reel": ff_sym[:40]})
+            page_html = po.content()
+            check("Chakra Petch" not in page_html and "Pretendard" not in page_html, "이전 폰트(Chakra Petch·Pretendard) 참조 제거")
+            po.evaluate("document.fonts.ready.then(() => true)")
+            fonts_loaded = po.evaluate("Array.from(document.fonts).filter(f => f.family.replace(/[\"']/g, '') === 'Paperlogy' && f.status === 'loaded').length")
+            check(fonts_loaded >= 1, f"Paperlogy 웹폰트 실제 로드됨 (로드된 굵기 {fonts_loaded}종)", fonts_loaded)
+
+            # --- 업권현황 라이트 대시보드 테마
+            bg = po.evaluate("getComputedStyle(document.body).backgroundColor")
+            check(bg == "rgb(241, 245, 249)", "페이지 배경 = 업권현황 라이트 #f1f5f9", bg)
+            hdr_bg = po.evaluate("getComputedStyle(document.querySelector('.hdr')).backgroundImage")
+            check("18, 38, 78" in hdr_bg and "28, 61, 122" in hdr_bg, "헤더 = 업권현황 네이비(#12264e → #1c3d7a) 브랜드 바", hdr_bg[:90])
+            card_bg = po.evaluate("getComputedStyle(document.querySelector('.pcard:not(.me)')).backgroundColor")
+            check(card_bg == "rgb(255, 255, 255)", "리더보드 카드 = 화이트 패널(#ffffff)", card_bg)
+            me_border = po.evaluate("getComputedStyle(document.querySelector('.pcard.me')).borderColor")
+            check(me_border == "rgb(29, 78, 216)", "내 카드 = 대시보드 블루(#1d4ed8) 강조", me_border)
+            cab_bg = po.evaluate("getComputedStyle(document.getElementById('cabinet')).backgroundImage")
+            check("29, 39, 64" in cab_bg or "18, 26, 46" in cab_bg, "슬롯 캐비닛은 딥네이비·크롬 메탈 그대로 유지", cab_bg[:90])
+
+            # --- 서버 응답을 400ms 인위적으로 늦춥니다.
+            t_delay(400)
+            try:
+                # 1) SPIN 탭 → 서버 응답 전(동기 0ms)에 버튼 STOP 1 + 1번 릴 회전 + 토큰 95
+                r1 = po.evaluate("""() => {
+                    const b = document.getElementById('btnAction');
+                    const t0 = performance.now();
+                    b.click();
+                    return {
+                      ms: performance.now() - t0,
+                      mode: b.dataset.mode,
+                      spinning1: document.getElementById('reel1').classList.contains('spinning'),
+                      tokens: document.getElementById('myTokens').textContent.trim(),
+                      label: b.textContent,
+                    };
+                }""")
+                check(r1["mode"] == "stop1" and r1["spinning1"] and r1["tokens"] == "95" and "STOP 1" in r1["label"] and r1["ms"] < 120,
+                      "SPIN 탭 동기 즉시(" + f"{r1['ms']:.1f}ms" + ") STOP 1 전환·1번 릴 회전·-5 토큰(95) — 서버 응답 대기 없음", r1)
+
+                # 아직 서버에는 반영 전(지연 400ms 중) → 화면이 서버보다 먼저(낙관적) 움직였음을 확인
+                srv0 = http_json(f"/__test__/room?room={oroom}")["raw"]
+                srv0_me = next(p for p in srv0["players"] if p["seat"] == 0)
+                check(srv0_me["tokens"] == 100 and srv0_me["spin"] is None,
+                      "탭 직후 서버 상태는 아직 이전(토큰 100·스핀 없음) — 화면이 0ms 앞서 반영", {"tokens": srv0_me["tokens"], "spin": srv0_me["spin"]})
+
+                # 2) STOP 1 탭(동기 0ms) → STOP 2 전환·1번 고정·2번 회전
+                r2 = po.evaluate("""() => {
+                    const b = document.getElementById('btnAction');
+                    const t0 = performance.now();
+                    const ch1 = document.getElementById('reel1').dataset.center;
+                    b.click();
+                    return {
+                      ms: performance.now() - t0,
+                      mode: b.dataset.mode,
+                      sym1: document.getElementById('sym1').textContent.trim(),
+                      ch1: ch1,
+                      spinning2: document.getElementById('reel2').classList.contains('spinning'),
+                      stopped1: document.getElementById('reel1').classList.contains('stopped'),
+                    };
+                }""")
+                check(r2["mode"] == "stop2" and r2["spinning2"] and r2["stopped1"] and r2["sym1"] == r2["ch1"] and r2["ms"] < 120,
+                      "STOP 1 탭 동기 즉시(" + f"{r2['ms']:.1f}ms" + ") STOP 2 전환·1번 고정('" + str(r2['sym1']) + "')·2번 회전", r2)
+
+                # 3) STOP 2 탭(동기 0ms) → 3번 랜덤 대기(잠금)·2번 고정·3번 회전
+                r3 = po.evaluate("""() => {
+                    const b = document.getElementById('btnAction');
+                    const t0 = performance.now();
+                    const ch2 = document.getElementById('reel2').dataset.center;
+                    b.click();
+                    return {
+                      ms: performance.now() - t0,
+                      mode: b.dataset.mode,
+                      disabled: b.disabled,
+                      sym2: document.getElementById('sym2').textContent.trim(),
+                      ch2: ch2,
+                      spinning3: document.getElementById('reel3').classList.contains('spinning'),
+                      stopped2: document.getElementById('reel2').classList.contains('stopped'),
+                    };
+                }""")
+                check(r3["mode"] == "wait3" and r3["disabled"] and r3["spinning3"] and r3["stopped2"] and r3["sym2"] == r3["ch2"] and r3["ms"] < 120,
+                      "STOP 2 탭 동기 즉시(" + f"{r3['ms']:.1f}ms" + ") 3번 랜덤 대기·2번 고정('" + str(r3['sym2']) + "')·3번 고속 회전", r3)
+
+                # 서버는 순차(spin → stop1 → stop2)로 처리되어 최종 결과까지 자동 동기화
+                po.wait_for_function("() => document.getElementById('btnAction').dataset.mode === 'spin' && !document.getElementById('btnAction').disabled", timeout=12000)
+                check(True, "400ms 지연에도 백그라운드 순차 동기화 후 서버 결과로 복귀")
+            finally:
+                t_delay(0)
+
+            srv1 = http_json(f"/__test__/room?room={oroom}")["raw"]
+            srv1_me = next(p for p in srv1["players"] if p["seat"] == 0)
+            p1_spin = srv1_me["spin"] or {}
+            ui_tokens = po.inner_text("#myTokens").strip()
+            check(p1_spin.get("done") is True, "서버 스핀 완료(done=true) — 순차 동기화 성공", p1_spin.get("step"))
+            check(p1_spin.get("r1") == r2["sym1"] and p1_spin.get("r2") == r3["sym2"],
+                  "서버 확정 r1·r2가 0ms 낙관적 화면의 글자와 일치", {"r1": p1_spin.get("r1"), "r2": p1_spin.get("r2")})
+            check(po.inner_text("#sym1").strip() == p1_spin.get("r1") and po.inner_text("#sym2").strip() == p1_spin.get("r2") and po.inner_text("#sym3").strip() == p1_spin.get("r3"),
+                  "서버 최종 결과(r1·r2·r3)가 화면 슬롯과 일치", {"r1": p1_spin.get("r1"), "r2": p1_spin.get("r2"), "r3": p1_spin.get("r3")})
+            check(ui_tokens == f"{srv1_me['tokens']:,}", "동기화 후 표시 토큰이 서버 토큰과 일치", {"ui": ui_tokens, "server": srv1_me["tokens"]})
+            logs = srv1["log"]
+            spin_idx = next((i for i, e in enumerate(logs) if e["type"] == "spin" and "김철수 SPIN" in e["text"]), None)
+            stop_logs = [e for e in logs if e["type"] == "stop" and e["seat"] == 0]
+            order_ok = (spin_idx is not None and len(stop_logs) >= 2
+                        and logs.index(stop_logs[0]) < logs.index(stop_logs[1]) < spin_idx)
+            check(order_ok, "서버 활동 로그 순서: SPIN → 1번 STOP → 2번 STOP (정확한 순차 처리)", [e["text"] for e in logs[:4]])
+            check(any(e["type"] == "stop" and f"1번 STOP → 「{r2['sym1']}」" in e["text"] for e in stop_logs)
+                  and any(e["type"] == "stop" and f"2번 STOP → 「{r3['sym2']}」" in e["text"] for e in stop_logs),
+                  "서버 STOP 로그의 글자가 화면에서 고른 글자와 일치")
+            po.screenshot(path=str(SHOTS / "16_optimistic_light_dashboard.png"))
+            ctxo.close()
+
             # ======================================================= D. PWA 파일
             print("■ D. PWA 파일·서비스워커")
             for path in ["/manifest.webmanifest", "/sw.js", "/icons/icon-192.png", "/icons/icon-512.png", "/icons/apple-touch-icon.png", "/icons/icon.svg", "/icons/icon-maskable-512.png"]:
@@ -900,10 +1047,18 @@ def main():
             man = http_json("/manifest.webmanifest")
             check(man.get("name", "").startswith("🐯 TIGER SLOT") and len(man.get("icons", [])) == 3, "매니페스트 이름·아이콘 3종")
             sw_txt = urllib.request.urlopen(BASE + "/sw.js", timeout=5).read().decode("utf-8")
-            check("const VERSION = 'v8'" in sw_txt and "tiger-slot-' + VERSION" in sw_txt, "서비스워커 캐시 버전 v8")
+            check("const VERSION = 'v9'" in sw_txt and "tiger-slot-' + VERSION" in sw_txt, "서비스워커 캐시 버전 v9")
             html_txt = urllib.request.urlopen(BASE + "/", timeout=5).read().decode("utf-8")
             check("requestAnimationFrame(drumFrame)" in html_txt and "translate3d(0, " in html_txt, "배포본 index.html에 rAF 연속 드럼 스트립 코드 포함")
             check("REEL1_STEP_MS = 580, REEL2_STEP_MS = 400, REEL3_STEP_MS = 85" in html_txt, "배포본 index.html 속도 상수 580/400/85")
+            game_js_txt = (ROOT / "api" / "game.js").read_text(encoding="utf-8")
+            check("STOP3_DELAY_MS = 600" in html_txt and "STOP3_MIN_WAIT_MS = 600" in game_js_txt, "3번 슬롯 자동 정지 600ms (클라이언트 STOP3_DELAY_MS·서버 STOP3_MIN_WAIT_MS 일치)")
+            check("touch-action: manipulation" in html_txt and "optimisticSpin" in html_txt and "flushSpinQueue" in html_txt, "배포본 index.html에 0ms 낙관적 UI·순차 동기화 큐·touch-action 코드 포함")
+            check("@font-face" in html_txt and "font-family:'Paperlogy'" in html_txt and "Paperlogy-8ExtraBold.woff2" in html_txt and "--font-ui: 'Paperlogy'" in html_txt,
+                  "배포본 index.html에 Paperlogy 웹폰트(@font-face 400~800) 적용")
+            check("Chakra Petch" not in html_txt and "Pretendard" not in html_txt and "fonts.googleapis.com" not in html_txt, "이전 폰트(Chakra Petch·Pretendard·Google Fonts) import 제거")
+            check("--bg: #f1f5f9" in html_txt and "--navy: #12264e" in html_txt and "--panel: #ffffff" in html_txt,
+                  "배포본 index.html에 업권현황 대시보드 라이트 팔레트 적용")
             check("@keyframes jackpotShake" in html_txt and "AudioContext" in html_txt and "fxCanvas" in html_txt and "rivalJackpotAlert" in html_txt and "navigator.vibrate([80, 40, 120, 40, 200])" in html_txt,
                   "배포본 index.html에 잭팟 셰이크·Web Audio·코인 캔버스·상대 경고·진동 코드 포함")
             check("@keyframes stolenShake" in html_txt and "@keyframes stealCabinetGlow" in html_txt and "stealVictimFlash" in html_txt and "stolenAlert" in html_txt and "stealToast" in html_txt and "is-steal" in html_txt and "is-stolen" in html_txt and "navigator.vibrate([45, 30, 75])" in html_txt and "navigator.vibrate([60, 40, 60])" in html_txt and "stolen()" in html_txt,
